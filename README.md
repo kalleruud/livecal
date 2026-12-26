@@ -22,14 +22,14 @@ A minimal server that converts external APIs into webcal/ICS calendar subscripti
 
 Feature specifications live in the `docs/` folder.
 
-| Document                                                     | Description                       |
-| ------------------------------------------------------------ | --------------------------------- |
-| [Server & Routing](docs/server.md)                           | HTTP server and request routing   |
-| [Caching](docs/cache.md)                                     | Disk-based response caching       |
-| [Scheduler](docs/scheduler.md)                               | CRON-based cache refresh          |
-| [Web UI](docs/web-ui.md)                                     | Subscription form interactions    |
-| [Chess konsept](docs/konsept-chess.html)                     | Design of the chess integration   |
-| [Biathlon finish konsept](docs/konsept-biathlon-finish.html) | Proposed biathlon event end times |
+| Document                                                     | Description                        |
+| ------------------------------------------------------------ | ---------------------------------- |
+| [Server & Routing](docs/server.md)                           | HTTP server and request routing    |
+| [Caching](docs/cache.md)                                     | Disk-based response caching        |
+| [Scheduler](docs/scheduler.md)                               | CRON-based cache refresh           |
+| [Web UI](docs/web-ui.md)                                     | Subscription form interactions     |
+| [Chess konsept](docs/konsept-chess.html)                     | Design of the chess integration    |
+| [Biathlon finish konsept](docs/konsept-biathlon-finish.html) | Design of biathlon event end times |
 
 ## Integrations
 
@@ -106,6 +106,7 @@ livecal/
     ├── chess-calendar.test.ts      # Chess calendar output tests
     ├── chess-start-times.test.ts   # Chess late round tests
     ├── ibu-calendar.test.ts        # IBU calendar output tests
+    ├── ibu-duration.test.ts        # IBU race end tests
     ├── tomorrowland-calendar.test.ts # Tomorrowland calendar output tests
     └── tomorrowland-options.test.ts  # Tomorrowland options endpoint tests
 ```

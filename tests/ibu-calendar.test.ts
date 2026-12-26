@@ -25,6 +25,7 @@ const mockEvent: IBUEvent = {
   FirstCompetitionDate: '2025-11-30T10:00:00Z',
   Description: 'BMW IBU World Cup Biathlon',
   ShortDescription: 'Kontiolahti',
+  OrganizerId: 'KON',
   Organizer: 'Kontiolahti',
   Nat: 'FIN',
   NatLong: 'Finland',

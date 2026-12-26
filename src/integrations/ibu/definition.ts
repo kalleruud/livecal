@@ -1,23 +1,7 @@
-import type { IcsEvent } from 'ts-ics'
 import { createIntegration } from '../framework/index.ts'
 import { fetchCompetitions, fetchEvents, fetchResults } from './api.ts'
-import { competitionToIcsEvent, eventToIcsEvent } from './events.ts'
-import type { IBUCompetition, IBUEvent, IBUResultsData } from './types.ts'
-
-/** Data returned by fetchData */
-interface IBUData {
-  events: IBUEvent[]
-  competitions: Map<string, IBUCompetition[]>
-  results: Map<string, IBUResultsData>
-}
-
-/** Parsed parameters */
-interface IBUParams {
-  season?: string
-  gender?: string
-  includeEvents: boolean
-  includeComps: boolean
-}
+import { toIcsEvents, WORLD_CUP_LEVEL } from './events.ts'
+import type { IBUData, IBUQueryParams } from './types.ts'
 
 /** Calculate available seasons (current and previous) */
 function getAvailableSeasons(): string[] {
@@ -30,7 +14,15 @@ function getAvailableSeasons(): string[] {
   return [prevSeason, currentSeason]
 }
 
-export default createIntegration<IBUData, IBUParams>(
+/** Add the season before the requested one, to estimate when races end */
+function withPreviousSeason(season: string): string[] {
+  if (!/^\d{4}$/.test(season)) return [season]
+  const startYear = Number(season.slice(0, 2))
+  const previousStartYear = String((startYear + 99) % 100).padStart(2, '0')
+  return [`${previousStartYear}${season.slice(0, 2)}`, season]
+}
+
+export default createIntegration<IBUData, IBUQueryParams>(
   {
     id: 'ibu',
     name: 'IBU Biathlon World Cup',
@@ -77,42 +69,18 @@ export default createIntegration<IBUData, IBUParams>(
     },
 
     fetchData: async params => {
-      const seasons = params.season ? [params.season] : getAvailableSeasons()
-      const events = await fetchEvents(seasons)
+      const seasons = params.season
+        ? withPreviousSeason(params.season)
+        : getAvailableSeasons()
+      const events = (await fetchEvents(seasons)).filter(
+        event => event.Level === WORLD_CUP_LEVEL
+      )
       const competitions = await fetchCompetitions(events, params.gender)
       const results = await fetchResults(competitions)
       return { events, competitions, results }
     },
 
-    toEvents: (data, params) => {
-      const icsEvents: IcsEvent[] = []
-      const wcEvents = data.events.filter(e => e.Level === 1)
-      const allCompetitions = [...data.competitions.values()].flat()
-
-      for (const event of wcEvents) {
-        if (params.includeEvents) {
-          icsEvents.push(eventToIcsEvent(event))
-        }
-
-        if (params.includeComps) {
-          const eventCompetitions = data.competitions.get(event.EventId) || []
-          for (const competition of eventCompetitions) {
-            const resultsData = data.results.get(competition.RaceId)
-            icsEvents.push(
-              competitionToIcsEvent(
-                competition,
-                event,
-                resultsData,
-                allCompetitions,
-                data.results
-              )
-            )
-          }
-        }
-      }
-
-      return icsEvents
-    },
+    toEvents: toIcsEvents,
   },
   {
     // Custom validation

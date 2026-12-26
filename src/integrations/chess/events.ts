@@ -151,7 +151,7 @@ function roundToEvents(
           'Games:',
           listedGames.map(game => formatGame(game, describePlayer))
         ),
-      !isComplete &&
+      (unpaired.length > 0 || listedGames.length === 0) &&
         formatList(
           unpaired.length > 0
             ? 'Pairings not published. Expected players:'

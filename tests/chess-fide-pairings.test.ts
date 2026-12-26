@@ -284,6 +284,27 @@ describe('FIDE pairings in the calendar', () => {
     ])
   })
 
+  test('drops a second copy that FIDE cannot replace yet', async () => {
+    games = [
+      { id: 'a', players: [carlsen, xiao], status: '*' },
+      { id: 'b', players: [pragg, suleymanli], status: '*' },
+    ]
+    const at = (name: string, hours: number) => ({
+      ...makeRound(),
+      name,
+      startsAt: round.startsAt + hours * HOUR,
+    })
+    // Round 96 was never read, and FIDE answers only for round 5
+    rounds = [at('Round 4', -2), round, at('Round 96', 2)]
+
+    const calendar = await getCalendar('players=1503014&groupBy=game')
+    expect(calendar.match(/SUMMARY:.*/g)).toEqual([
+      'SUMMARY:♟️ Carlsen – Xiao',
+      'SUMMARY:♟️ Carlsen – Suleymanli',
+      expect.stringContaining('Round 96'),
+    ])
+  })
+
   test('leaves copies alone when FIDE does not cover the event', async () => {
     const first = makeRound()
     const second = { ...makeRound(), startsAt: first.startsAt + HOUR }

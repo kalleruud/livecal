@@ -159,17 +159,18 @@ export async function fetchFidePairings(
 /**
  * FIDE publishes pairings before the round, Lichess often only after its start.
  * Fill the rounds where Lichess has no games yet, or only a copy of the
- * previous round. Copies stay when FIDE has nothing: they can only be judged
- * reliably once all board sections are merged.
+ * previous round.
  */
 export async function addFidePairings(
   tournament: ChessTournament
 ): Promise<ChessTournament> {
   const { tour, rounds, players } = tournament
-  const published = dropCopiedPairings(tournament).pairings
-  const pairings = new Map(tournament.pairings)
+  if (!FEEDS[tour.id]) return tournament
+
+  // Drop copies first: they are hard to spot once the round before is filled
+  const pairings = new Map(dropCopiedPairings(tournament).pairings)
   for (const round of rounds) {
-    if (published.get(round.id)?.games.length !== 0) continue
+    if (pairings.get(round.id)?.games.length !== 0) continue
     const early = await fetchFidePairings(tour, round, players)
     if (early) pairings.set(round.id, early)
   }

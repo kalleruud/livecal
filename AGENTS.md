@@ -1,7 +1,6 @@
 # Rules (Important)
 
 - Always read [`README.md`](README.md)
-- Always keep relevant `.md`-files in the docs folder updated, and the `README.md`-file updated with a list of doc-files.
 - Verify changes with `bun test && bun run lint`
 - Regularly commit changes with a one-line description using `bun run format && git stage . && git commit -m <message>`
 - Always provide tests to prove implementation works.
@@ -41,10 +40,8 @@ Livecal converts external APIs into webcal/ICS calendar subscriptions. Each exte
    - `api.ts` - Functions to fetch data from the external API
    - `events.ts` - Pure functions to transform API data into `IcsEvent[]`
    - `definition.ts` - Declarative integration using `createIntegration()`
-   - `README.md` - Documentation for this integration
 3. Register in `src/integrations/index.ts`
 4. Add tests in `tests/{name}-calendar.test.ts`
-5. Update main `README.md` integrations table
 
 ## Integration Definition
 

@@ -83,8 +83,6 @@ In sprints and individuals, `TotalTime` counts from the athlete's own `StartTime
 
 ✅ does not depend on the estimate. It appears when IBU reports results as final.
 
-See the [konsept](../../../docs/konsept-biathlon-finish.html) for the measured accuracy.
-
 ## Emoji Mapping
 
 | Emoji | Meaning                 |

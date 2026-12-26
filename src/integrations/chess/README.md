@@ -43,13 +43,14 @@ curl "http://localhost:6699/api/chess/calendar.ics?players=1503014&timeControls=
 - **Pairings** are often published only an hour or so before play. Until then, the round event lists the expected players. This also applies to `groupBy=game`, where game events replace the round event once pairings exist.
 - **Rounds are skipped** when they have no start time, or when the pairings show that nobody selected is playing.
 - **Upcoming tournaments** cannot match a nationality or player until Lichess publishes the participants. The player list in the web UI has the same limit.
-- **Split events** are merged. Lichess publishes large events as separate board ranges, such as "Boards 1-30" and "Boards 31+", and may list the same player in both.
+- **Split events** are merged. Lichess publishes large events as separate board ranges, such as "Boards 1-30" and "Boards 31+", and may list the same player in both. If only some sections have pairings, the round event stays for the players still waiting for one.
 - **Finished tournaments** disappear from the calendar, because Lichess only lists active ones.
+- **Updates** follow the server's cache schedule (`CACHE_CRON`, hourly by default), so new pairings and results can lag by up to an hour. Results of finished rounds are kept in memory until restart, so later corrections do not show.
 - **End times** are estimates from the time control, and never pass the start of the next round.
 
 ### Time Control
 
-Lichess often labels rapid and blitz events as `standard`. The category is therefore taken from the time control text using the FIDE limits (base minutes plus increment seconds), then from the tournament name, and only then from the Lichess label.
+Lichess often labels rapid and blitz events as `standard`. The category is therefore taken from the time control text: a stated category first, otherwise the FIDE limits (base minutes plus increment seconds). The tournament name and then the Lichess label are fallbacks.
 
 | Category  | Minutes per player |
 | --------- | ------------------ |

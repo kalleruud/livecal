@@ -462,6 +462,8 @@
 
                 lastDependencyValue = dependencyValue
                 isLoading = true
+                filteredOptions = []
+                activeOptionIndex = -1
                 optionsContainer.innerHTML =
                   '<div class="multi-select-loading">Loading...</div>'
 
@@ -475,6 +477,10 @@
                   }
 
                   const data = await response.json()
+                  // A newer request has replaced this one
+                  if (dependencyValue !== lastDependencyValue) return
+
+                  isLoading = false
                   allOptions = data.options || []
 
                   // Clear selections when dependency changes
@@ -483,13 +489,15 @@
                   renderChips()
                   updateUrl()
 
-                  renderDropdown('')
+                  // Keep what the user typed while the options were loading
+                  renderDropdown(searchInput.value)
                 } catch (_error) {
+                  if (dependencyValue !== lastDependencyValue) return
+
+                  isLoading = false
                   optionsContainer.innerHTML =
                     '<div class="multi-select-error">Error loading options</div>'
                   allOptions = []
-                } finally {
-                  isLoading = false
                 }
               }
 
@@ -547,6 +555,8 @@
                 activeValue,
                 preservedScrollTop
               ) {
+                if (isLoading) return
+
                 filteredOptions = filterOptions(searchTerm)
                 optionsContainer.innerHTML = ''
 

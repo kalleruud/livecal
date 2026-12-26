@@ -8,13 +8,23 @@ const DEFAULT_DURATION: Record<TimeControl, number> = {
   blitz: 20 * MINUTE,
 }
 
+/** "1h30" and "2 hours" become minutes. Move counts would only confuse. */
+function normalize(text: string): string {
+  return text
+    .replace(/\d+\s*moves/gi, '')
+    .replace(
+      /(\d+)\s*h(?:ours?|rs?)?(?:\s*(\d+)(?:\s*min\w*)?)?\b/gi,
+      (_, hours, minutes) => `${Number(hours) * 60 + Number(minutes ?? 0)} min`
+    )
+}
+
 /**
  * Thinking time per player in minutes over 60 moves, which is how FIDE
  * compares time controls: base time plus one minute per increment second.
  */
-function parseMinutesPerPlayer(text: string): number | undefined {
-  const base =
-    text.match(/moves\s+in\s+(\d+)/i)?.[1] ?? text.match(/^\D*(\d+)/)?.[1]
+function parseMinutesPerPlayer(rawText: string): number | undefined {
+  const text = normalize(rawText)
+  const base = text.match(/^\D*(\d+)/)?.[1]
   if (!base) return undefined
 
   const extraPeriods = [
@@ -45,6 +55,9 @@ function findKeywords(text: string): TimeControl[] {
 export function getTimeControls(tour: ChessTour): TimeControl[] {
   const text = tour.info?.tc ?? ''
 
+  const stated = findKeywords(text)
+  if (stated.length > 0) return stated
+
   const minutes = parseMinutesPerPlayer(text)
   if (minutes !== undefined) {
     if (minutes >= 60) return ['classical']
@@ -52,9 +65,8 @@ export function getTimeControls(tour: ChessTour): TimeControl[] {
   }
 
   // "World Rapid & Blitz | Rapid | Women": the last matching part is the most specific
-  const candidates = [text, ...tour.name.split('|').reverse()]
-  for (const candidate of candidates) {
-    const keywords = findKeywords(candidate)
+  for (const part of tour.name.split('|').reverse()) {
+    const keywords = findKeywords(part)
     if (keywords.length > 0) return keywords
   }
 

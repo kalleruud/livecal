@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { generateIcsCalendar } from 'ts-ics'
-import { resetState } from '../src/integrations/chess/api.ts'
+import { fetchGames, resetState } from '../src/integrations/chess/api.ts'
 import chessIntegration from '../src/integrations/chess/definition.ts'
 import { tournamentsToEvents } from '../src/integrations/chess/events.ts'
 import {
@@ -102,9 +102,19 @@ describe('chess time controls', () => {
     ['45 min + 10 sec / move', 'rapid'],
     ['30 min + 30 sec /move', 'classical'],
     ["90'/40 + 30' + 30\"", 'classical'],
+    ['Classical: 2h/40 moves, 1h/20', 'classical'],
+    ['2 hours for 40 moves + 30 sec', 'classical'],
+    ['40 moves / 2 hours', 'classical'],
+    ['1h30 + 30s', 'classical'],
     ['40 moves in 90 min f.b. 30 minutes with 30 seconds added', 'classical'],
   ])('classifies "%s" as %s despite the Lichess label', (tc, expected) => {
     expect(getTimeControls(makeTour(tc))).toEqual([expected as never])
+  })
+
+  test('keeps every category that the text states', () => {
+    expect(
+      getTimeControls(makeTour('25 min + 10 sec (Rapid), 5+3 (Blitz)'))
+    ).toEqual(['rapid', 'blitz'])
   })
 
   test('falls back to the most specific name part, then the label', () => {
@@ -126,6 +136,7 @@ describe('chess time controls', () => {
     expect(
       estimateRoundDuration(makeTour('90 min / 40 moves + 30 min + 30 sec'))
     ).toBe(5 * HOUR)
+    expect(estimateRoundDuration(makeTour('1h30 + 30s'))).toBe(4 * HOUR)
   })
 })
 
@@ -356,11 +367,91 @@ describe('chess board sections', () => {
     ).toHaveLength(3)
   })
 
+  test.each(['round', 'game'] as const)(
+    'keeps players of an unpublished section when grouped by %s',
+    groupBy => {
+      const unpublished = makeSection('b', 'Boards 1-30', [])
+      const events = tournamentsToEvents([unpublished, rest], {
+        groupBy,
+        players: ['1503014', '2020009'],
+      })
+      const round1 = events.find(e => e.uid === 'lichess-round-a1')
+
+      expect(round1?.description).toContain('Expected players:\nGM Carlsen')
+      expect(round1?.description?.split('Expected players')[1]).not.toContain(
+        'Caruana'
+      )
+      expect(events.some(e => e.uid === 'lichess-game-g2')).toBe(
+        groupBy === 'game'
+      )
+    }
+  )
+
+  test('merges rounds whose start times differ slightly', () => {
+    const delayed = {
+      ...rest,
+      rounds: rest.rounds.map(r => ({ ...r, startsAt: (r.startsAt ?? 0) + 1 })),
+    }
+    expect(
+      tournamentsToEvents([top, delayed], { groupBy: 'round' })
+    ).toHaveLength(2)
+  })
+
   test('does not merge different tournaments', () => {
     const women = makeSection('c', 'Women', [])
     expect(
       tournamentsToEvents([top, women], { groupBy: 'round' })
     ).toHaveLength(4)
+  })
+})
+
+describe('chess games from Lichess', () => {
+  const originalFetch = globalThis.fetch
+  const respondWith = (games: unknown[]) => {
+    globalThis.fetch = (async () =>
+      Response.json({ games })) as unknown as typeof fetch
+  }
+  const makeRound = (finishedAt?: number) => {
+    const id = crypto.randomUUID()
+    return { id, name: 'Round 1', url: `https://l.org/${id}`, finishedAt }
+  }
+  const expire = (id: string) =>
+    invalidate(`chess-https://lichess.org/api/broadcast/-/-/${id}`)
+
+  beforeEach(resetState)
+  afterEach(() => {
+    globalThis.fetch = originalFetch
+  })
+
+  test('tolerates boards with unknown players', async () => {
+    respondWith([
+      { id: 'a' },
+      { id: 'b', players: [{ name: 'Carlsen, Magnus' }, { name: null }] },
+    ])
+    const round = makeRound()
+
+    expect(await fetchGames(round)).toEqual([
+      {
+        id: 'b',
+        url: `${round.url}/b`,
+        players: [{ name: 'Carlsen, Magnus' }, { name: 'TBD' }],
+        status: undefined,
+      },
+    ])
+  })
+
+  test('remembers finished rounds only once they have results', async () => {
+    const round = makeRound(START)
+    respondWith([])
+    expect(await fetchGames(round)).toEqual([])
+
+    await expire(round.id)
+    respondWith([{ ...game1, status: '1-0' }])
+    expect(await fetchGames(round)).toHaveLength(1)
+
+    await expire(round.id)
+    respondWith([])
+    expect(await fetchGames(round)).toHaveLength(1)
   })
 })
 

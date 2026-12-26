@@ -7,6 +7,7 @@ import {
   tournamentsToEvents,
 } from './events.ts'
 import { FEDERATIONS } from './federations.ts'
+import { fetchFidePairings } from './fide-pairings.ts'
 import type { ChessPairings, ChessParams, ChessTournament } from './types.ts'
 
 /** Pairings are published shortly before play, so look no further ahead. */
@@ -50,7 +51,12 @@ async function fetchData(params: ChessParams): Promise<ChessTournament[]> {
     const pairings = new Map<string, ChessPairings>()
     for (const round of rounds) {
       if (round.startsAt && round.startsAt <= horizon) {
-        pairings.set(round.id, await fetchPairings(tour, round))
+        const published = await fetchPairings(tour, round)
+        const early =
+          published.games.length === 0
+            ? await fetchFidePairings(tour, round, players)
+            : undefined
+        pairings.set(round.id, early ?? published)
       }
     }
     tournaments.push({ tour, rounds, players, pairings })

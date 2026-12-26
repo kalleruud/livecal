@@ -1,13 +1,22 @@
 import type { IcsEvent } from 'ts-ics'
-import { estimateDuration } from './duration.ts'
+import {
+  estimateDuration,
+  getRaceHistory,
+  isFinished,
+  type RaceTiming,
+} from './duration.ts'
 import type {
   DisciplineId,
   IBUCompetition,
+  IBUData,
   IBUEvent,
+  IBUQueryParams,
   IBUResult,
   IBUResultsData,
   StartMode,
 } from './types.ts'
+
+export const WORLD_CUP_LEVEL = 1
 
 const DISCIPLINE_EMOJI: Record<DisciplineId, string> = {
   SP: '🎿',
@@ -183,7 +192,7 @@ function buildStartListUrl(competition: IBUCompetition): string {
 /**
  * Transform an IBU event (multi-day) into an ICS event.
  */
-export function eventToIcsEvent(event: IBUEvent): IcsEvent {
+function eventToIcsEvent(event: IBUEvent): IcsEvent {
   return {
     uid: event.EventId,
     stamp: { date: new Date() },
@@ -198,14 +207,13 @@ export function eventToIcsEvent(event: IBUEvent): IcsEvent {
 /**
  * Transform an IBU competition (single race) into an ICS event.
  */
-export function competitionToIcsEvent(
+function competitionToIcsEvent(
   competition: IBUCompetition,
   event: IBUEvent,
   resultsData: IBUResultsData | undefined,
-  allCompetitions: IBUCompetition[],
-  allResults: Map<string, IBUResultsData>
+  history: RaceTiming[]
 ): IcsEvent {
-  const isCompleted = competition.StatusId >= 10
+  const isCompleted = isFinished(competition)
   const emoji = isCompleted
     ? '✅'
     : DISCIPLINE_EMOJI[competition.DisciplineId] || '📅'
@@ -233,9 +241,9 @@ export function competitionToIcsEvent(
   const startTime = new Date(competition.StartTime)
   const duration = estimateDuration(
     competition,
-    resultsData?.results,
-    allCompetitions,
-    allResults
+    event.OrganizerId,
+    resultsData?.results ?? [],
+    history
   )
   const endTime = new Date(startTime.getTime() + duration)
 
@@ -253,4 +261,35 @@ export function competitionToIcsEvent(
     location: `${competition.Location}, ${event.ShortDescription}`,
     url,
   }
+}
+
+/**
+ * Transform World Cup data into ICS events. All given seasons are used to
+ * estimate when races end, but only the requested season is included.
+ */
+export function toIcsEvents(
+  { events, competitions, results }: IBUData,
+  params: IBUQueryParams
+): IcsEvent[] {
+  const wcEvents = events.filter(event => event.Level === WORLD_CUP_LEVEL)
+  const history = getRaceHistory(wcEvents, competitions, results)
+
+  return wcEvents
+    .filter(event => !params.season || event.SeasonId === params.season)
+    .flatMap(event => {
+      const icsEvents = params.includeEvents ? [eventToIcsEvent(event)] : []
+      if (!params.includeComps) return icsEvents
+
+      const eventCompetitions = competitions.get(event.EventId) ?? []
+      return icsEvents.concat(
+        eventCompetitions.map(competition =>
+          competitionToIcsEvent(
+            competition,
+            event,
+            results.get(competition.RaceId),
+            history
+          )
+        )
+      )
+    })
 }

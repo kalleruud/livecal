@@ -2,12 +2,29 @@ import type {
   CategoryId,
   DisciplineId,
   IBUCompetition,
+  IBUEvent,
   IBUResult,
   IBUResultsData,
 } from './types.ts'
 
+const HOUR_MS = 60 * 60 * 1000
+const FALLBACK_DURATION_MS = 1.5 * HOUR_MS
+const MAX_START_DELAY_MS = 6 * HOUR_MS
+
+/** How a finished race unfolded, in milliseconds */
+export interface RaceTiming {
+  disciplineId: DisciplineId
+  catId: CategoryId
+  organizerId: string
+  /** From the scheduled start to the last athlete's start */
+  lastStart: number
+  /** From the last start to the last finish */
+  closingTime: number
+}
+
 /**
- * Parse a TotalTime string (e.g., "20:00.0", "1:07:06.2") to milliseconds
+ * Parse a TotalTime string (e.g., "20:00.0", "1:07:06.2") to milliseconds.
+ * Returns 0 for anything else, such as "Lapped".
  */
 export function parseTotalTime(totalTime: string): number {
   const parts = totalTime.split(':')
@@ -34,228 +51,126 @@ export function parseTotalTime(totalTime: string): number {
   return 0
 }
 
-// Fallback duration if nothing matches (90 minutes)
-const FALLBACK_DURATION_MS = 90 * 60 * 1000
+/** Results are in, official or not */
+export function isFinished(competition: IBUCompetition): boolean {
+  return competition.StatusId >= 10
+}
 
-/**
- * Get the average duration of the last 5 finishers from results
- */
-function getLast5FinishersAverage(
-  results: IBUResult[] | undefined,
-  isRelay: boolean
-): number | null {
-  if (!results || !Array.isArray(results)) {
-    return null
-  }
+/** Athletes start one by one and are timed from their own start */
+function isIntervalRace(disciplineId: DisciplineId): boolean {
+  return ['SP', 'IN', 'SI'].includes(disciplineId)
+}
 
-  const filtered = results.filter(r => r.IsTeam === isRelay && r.TotalTime)
-
-  if (filtered.length === 0) {
-    return null
-  }
-
-  // Sort by ResultOrder descending to get last finishers
-  const sorted = [...filtered].sort((a, b) => b.ResultOrder - a.ResultOrder)
-
-  // Take last 5 (or fewer if not enough finishers)
-  const last5 = sorted.slice(0, Math.min(5, sorted.length))
-
-  // Calculate average duration
-  let totalDuration = 0
-  let validCount = 0
-
-  for (const result of last5) {
-    const duration = parseTotalTime(result.TotalTime)
-    if (duration > 0) {
-      totalDuration += duration
-      validCount++
-    }
-  }
-
-  if (validCount === 0) {
-    return null
-  }
-
-  return totalDuration / validCount
+function average(values: number[]): number {
+  return values.reduce((sum, value) => sum + value, 0) / values.length
 }
 
 /**
- * Parse the km field to get total distance in km.
- * Handles formats like "7.5", "10", "4x6", "4x7.5", "2x6+2x7.5"
+ * Get each result's start, relative to the scheduled start of the competition.
+ * Returns an empty map when the start times of an interval race are unknown.
  */
-function parseDistance(km: string): number {
-  // Handle relay formats like "4x6", "4x7.5", "2x6+2x7.5"
-  if (km.includes('x')) {
-    let total = 0
-    const parts = km.split('+')
-    for (const part of parts) {
-      const match = part.match(/(\d+)x([\d.]+)/)
-      if (match) {
-        total += Number.parseInt(match[1], 10) * Number.parseFloat(match[2])
-      }
-    }
-    return total
+function getStartOffsets(
+  competition: IBUCompetition,
+  results: IBUResult[]
+): Map<IBUResult, number> {
+  // Total times in other races count from the first start, not the athlete's own
+  if (!isIntervalRace(competition.DisciplineId)) {
+    return new Map(results.map(result => [result, 0]))
   }
 
-  // Simple distance like "7.5" or "10"
-  return Number.parseFloat(km) || 0
+  const starts = results
+    .map(result => [result, Date.parse(result.StartTime ?? '')] as const)
+    .filter(([, start]) => !Number.isNaN(start))
+  if (starts.length === 0) return new Map()
+
+  // Some older races have the wrong date or time zone. The gaps between
+  // athletes are still correct, so count from the first athlete instead.
+  const scheduledStart = Date.parse(competition.StartTime)
+  const firstStart = Math.min(...starts.map(([, start]) => start))
+  const delay = firstStart - scheduledStart
+  const origin =
+    delay >= 0 && delay <= MAX_START_DELAY_MS ? scheduledStart : firstStart
+
+  return new Map(starts.map(([result, start]) => [result, start - origin]))
 }
 
-/**
- * Calculate average duration from a list of competitions
- */
-function calculateAverageDuration(
-  competitions: IBUCompetition[],
-  allResults: Map<string, IBUResultsData>,
-  isRelay: boolean
-): number | null {
-  const durations: number[] = []
-
-  for (const comp of competitions) {
-    const resultsData = allResults.get(comp.RaceId)
-    if (
-      resultsData &&
-      !resultsData.isStartList &&
-      Array.isArray(resultsData.results)
-    ) {
-      const avg = getLast5FinishersAverage(resultsData.results, isRelay)
-      if (avg && avg > 0) {
-        durations.push(avg)
-      }
-    }
-  }
-
-  if (durations.length === 0) {
-    return null
-  }
-
-  return durations.reduce((a, b) => a + b, 0) / durations.length
-}
-
-/**
- * Calculate historical duration from all available results for the same discipline + category
- */
-function getHistoricalDuration(
-  disciplineId: DisciplineId,
-  catId: CategoryId,
-  allCompetitions: IBUCompetition[],
-  allResults: Map<string, IBUResultsData>
-): number | null {
-  const isRelay = disciplineId === 'RL' || disciplineId === 'SR'
-
-  // Find all competitions with the same discipline and category that have results (not just start list)
-  const matchingCompetitions = allCompetitions.filter(c => {
-    const data = allResults.get(c.RaceId)
-    return (
-      c.DisciplineId === disciplineId &&
-      c.catId === catId &&
-      data &&
-      !data.isStartList &&
-      Array.isArray(data.results)
-    )
+/** Measure a race from its results. Returns null if nobody has a finish time. */
+function measureRace(
+  competition: IBUCompetition,
+  results: IBUResult[]
+): Pick<RaceTiming, 'lastStart' | 'closingTime'> | null {
+  const offsets = getStartOffsets(competition, results)
+  const finishes = [...offsets].flatMap(([result, start]) => {
+    const totalTime = parseTotalTime(result.TotalTime ?? '')
+    return totalTime > 0 ? [start + totalTime] : []
   })
+  if (finishes.length === 0) return null
 
-  if (matchingCompetitions.length === 0) {
-    return null
-  }
+  const lastStart = Math.max(...offsets.values())
+  return { lastStart, closingTime: Math.max(...finishes) - lastStart }
+}
 
-  return calculateAverageDuration(matchingCompetitions, allResults, isRelay)
+/** Measure all finished races, to estimate the ones that are not. */
+export function getRaceHistory(
+  events: IBUEvent[],
+  competitions: Map<string, IBUCompetition[]>,
+  results: Map<string, IBUResultsData>
+): RaceTiming[] {
+  return events.flatMap(event =>
+    (competitions.get(event.EventId) ?? []).flatMap(competition => {
+      const resultsData = results.get(competition.RaceId)
+      if (!isFinished(competition) || !resultsData) return []
+
+      const timing = measureRace(competition, resultsData.results)
+      if (!timing) return []
+
+      return [
+        {
+          disciplineId: competition.DisciplineId,
+          catId: competition.catId,
+          organizerId: event.OrganizerId,
+          ...timing,
+        },
+      ]
+    })
+  )
 }
 
 /**
- * Find competitions with same discipline type and similar distance
- */
-function getSimilarEventDuration(
-  disciplineId: DisciplineId,
-  km: string,
-  allCompetitions: IBUCompetition[],
-  allResults: Map<string, IBUResultsData>
-): number | null {
-  const isRelay = disciplineId === 'RL' || disciplineId === 'SR'
-  const targetDistance = parseDistance(km)
-
-  if (targetDistance === 0) {
-    return null
-  }
-
-  // Find competitions with same discipline (any category) and similar distance that have results
-  const similarCompetitions = allCompetitions.filter(c => {
-    const data = allResults.get(c.RaceId)
-    if (
-      c.DisciplineId !== disciplineId ||
-      !data ||
-      data.isStartList ||
-      !Array.isArray(data.results)
-    ) {
-      return false
-    }
-    const compDistance = parseDistance(c.km)
-    // Consider similar if within 20% of target distance
-    return (
-      compDistance > 0 &&
-      Math.abs(compDistance - targetDistance) / targetDistance <= 0.2
-    )
-  })
-
-  if (similarCompetitions.length === 0) {
-    return null
-  }
-
-  return calculateAverageDuration(similarCompetitions, allResults, isRelay)
-}
-
-/**
- * Estimate the duration of a competition in milliseconds.
+ * Get the time from the scheduled start to the last finish in milliseconds.
  *
- * Priority:
- * 1. If results are available for this competition, use average time of last 5 finishers
- * 2. Use historical data from other competitions with same discipline + category
- * 3. Use data from similar events (same discipline type, similar distance)
- * 4. Fall back to 90 minutes
+ * - Finished race: the actual last finish.
+ * - Otherwise: the last start plus the average closing time of similar races.
+ *   Without a start list, the last start is the average of the same races.
+ * - Without similar races: 90 minutes.
+ *
+ * Similar races have the same discipline and category. Races at the same
+ * location are preferred.
  */
 export function estimateDuration(
   competition: IBUCompetition,
-  competitionResults?: IBUResult[],
-  allCompetitions?: IBUCompetition[],
-  allResults?: Map<string, IBUResultsData>
+  organizerId: string,
+  results: IBUResult[],
+  history: RaceTiming[]
 ): number {
-  const isRelay =
-    competition.DisciplineId === 'RL' || competition.DisciplineId === 'SR'
-
-  // Priority 1: Use average of last 5 finishers if results are available
-  if (competitionResults && competitionResults.length > 0) {
-    const last5Average = getLast5FinishersAverage(competitionResults, isRelay)
-    if (last5Average && last5Average > 0) {
-      return last5Average
-    }
+  if (isFinished(competition)) {
+    const timing = measureRace(competition, results)
+    if (timing) return timing.lastStart + timing.closingTime
   }
 
-  // Priority 2: Use historical data from other competitions with same discipline + category
-  if (allCompetitions && allResults) {
-    const historicalDuration = getHistoricalDuration(
-      competition.DisciplineId,
-      competition.catId,
-      allCompetitions,
-      allResults
-    )
+  const anywhere = history.filter(
+    race =>
+      race.disciplineId === competition.DisciplineId &&
+      race.catId === competition.catId
+  )
+  const sameLocation = anywhere.filter(race => race.organizerId === organizerId)
+  const similar = sameLocation.length > 0 ? sameLocation : anywhere
+  if (similar.length === 0) return FALLBACK_DURATION_MS
 
-    if (historicalDuration) {
-      return historicalDuration
-    }
-
-    // Priority 3: Use similar events (same discipline, similar distance)
-    const similarDuration = getSimilarEventDuration(
-      competition.DisciplineId,
-      competition.km,
-      allCompetitions,
-      allResults
-    )
-
-    if (similarDuration) {
-      return similarDuration
-    }
-  }
-
-  // Priority 4: Fallback
-  return FALLBACK_DURATION_MS
+  const starts = [...getStartOffsets(competition, results).values()]
+  const lastStart =
+    starts.length > 0
+      ? Math.max(...starts)
+      : average(similar.map(race => race.lastStart))
+  return lastStart + average(similar.map(race => race.closingTime))
 }

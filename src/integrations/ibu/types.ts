@@ -6,6 +6,7 @@ export interface IBUEvent {
   FirstCompetitionDate: string | null
   Description: string
   ShortDescription: string
+  OrganizerId: string
   Organizer: string
   Nat: string
   NatLong: string
@@ -61,6 +62,8 @@ export interface IBUResult {
   Bib: string
   Leg?: number
   Shootings: string
+  /** Only set in races where athletes start one by one */
+  StartTime?: string | null
   TotalTime: string | null
   Behind: string | null
 }
@@ -77,6 +80,13 @@ export interface IBUResultsResponse {
 export interface IBUResultsData {
   isStartList: boolean
   results: IBUResult[]
+}
+
+/** Everything needed to build the calendar */
+export interface IBUData {
+  events: IBUEvent[]
+  competitions: Map<string, IBUCompetition[]>
+  results: Map<string, IBUResultsData>
 }
 
 export interface IBUQueryParams {

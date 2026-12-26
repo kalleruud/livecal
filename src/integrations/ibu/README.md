@@ -16,6 +16,7 @@ Fetches data from [IBU Biathlon World Cup](https://www.biathlonworld.com/calenda
 - Calendar event URL links to start list for scheduled competitions, results page for completed ones
 - Event titles prefixed with emojis based on discipline and gender
 - Completed events marked with ✅
+- Events end when the last athlete is expected to finish
 
 ## Query Parameters
 
@@ -29,6 +30,8 @@ All parameters are optional.
 | `includeComps`  | boolean | true    | Include competitions as calendar events  |
 
 > **Note:** Returns `400 Bad Request` if both `includeEvents` and `includeComps` are `false`.
+
+When `season` is set, the previous season is also loaded to estimate when races end. It is not shown in the calendar.
 
 ### Season ID Format
 
@@ -64,6 +67,23 @@ curl -H "Content-Type: application/json; charset=utf-8" \
 - **Competition (Scheduled):** `https://www.biathlonworld.com/startlist/<RaceId>`
 
 Calendar events automatically use the appropriate URL based on competition status (completed vs scheduled).
+
+## Event End
+
+Each competition ends when the last athlete finishes, or is expected to. The rules are in `duration.ts`:
+
+1. **Finished race:** the actual last finish.
+2. **Start list available:** the last listed start, plus the average closing time of similar races. The closing time runs from the last start to the last finish.
+3. **No start list yet:** the average last start of similar races, plus their average closing time.
+4. **No similar races:** 90 minutes after the start.
+
+Similar races are finished World Cup races of the same discipline and category, in the loaded seasons. If any were at the same location (`OrganizerId`), only those are used.
+
+In sprints and individuals, `TotalTime` counts from the athlete's own `StartTime`. In all other races it counts from the first start, so the last start is not added. Lapped relay teams have no time and are ignored.
+
+✅ does not depend on the estimate. It appears when IBU reports results as final.
+
+See the [konsept](../../../docs/konsept-biathlon-finish.html) for the measured accuracy.
 
 ## Emoji Mapping
 

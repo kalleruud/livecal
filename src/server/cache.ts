@@ -18,35 +18,44 @@ async function ensureCacheDir(): Promise<void> {
   await mkdir(cacheDir, { recursive: true })
 }
 
+interface RequestOptions<T> {
+  /** Replaces the global fetch, e.g. to add headers or rate limiting */
+  fetcher?: (url: string) => Promise<Response>
+  /** Parses the response text. Defaults to JSON.parse. */
+  parse?: (text: string) => T
+}
+
 /*
  * Main request function with caching
  */
 export default async function request<T extends object>(
   url: string,
-  integrationId: string
+  integrationId: string,
+  { fetcher = fetch, parse = JSON.parse }: RequestOptions<T> = {}
 ): Promise<T> {
   const key: CacheKey = `${integrationId}-${url.toString()}`
 
   const cachedContent = await get(key)
   if (cachedContent && hasValidCache(key)) {
     console.log(`Cache hit for ${url}`)
-    return JSON.parse(cachedContent)
+    return parse(cachedContent)
   }
 
   console.log(`Cache miss for ${url}, fetching...`)
-  const response = await fetch(url)
+  const response = await fetcher(url)
   if (response.ok) {
     const text = await response.text()
+    const data = parse(text)
     await set(key, text)
     console.log(`Fetched and cached ${url}`)
-    return JSON.parse(text) as T
+    return data
   }
 
   if (cachedContent) {
     console.warn(
       `Using stale cache for ${url} due to fetch error: ${response.status} - ${response.statusText}`
     )
-    return JSON.parse(cachedContent)
+    return parse(cachedContent)
   }
   throw new Error(
     `Failed to fetch ${url} (${response.status}): ${response.statusText} ${await response.text()}`

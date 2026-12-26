@@ -32,3 +32,7 @@ Routes are defined by integrations via the `getRoutes()` method. Each route has:
 
 - `path` - URL path to match
 - `handler` - Function that receives `Request` and returns `Response`
+
+## Timeouts
+
+`Bun.serve` runs with an `idleTimeout` of 120 seconds instead of the default 10. Integrations that queue many upstream requests can need more than 10 seconds on a cold cache.

@@ -28,7 +28,7 @@ Feature specifications live in the `docs/` folder.
 | [Caching](docs/cache.md)                 | Disk-based response caching     |
 | [Scheduler](docs/scheduler.md)           | CRON-based cache refresh        |
 | [Web UI](docs/web-ui.md)                 | Subscription form interactions  |
-| [Chess konsept](docs/konsept-chess.html) | Proposed chess integration      |
+| [Chess konsept](docs/konsept-chess.html) | Design of the chess integration |
 
 ## Integrations
 
@@ -38,6 +38,7 @@ Each integration lives in its own folder under `src/integrations/` with its own 
 | ---------------------- | ------------------------------ | ---------------------------------------------------------------------------------- |
 | IBU Biathlon World Cup | `/api/ibu/wc.ics`              | [src/integrations/ibu/README.md](src/integrations/ibu/README.md)                   |
 | Tomorrowland           | `/api/tomorrowland/lineup.ics` | [src/integrations/tomorrowland/README.md](src/integrations/tomorrowland/README.md) |
+| Chess                  | `/api/chess/calendar.ics`      | [src/integrations/chess/README.md](src/integrations/chess/README.md)               |
 
 See [Adding a New Integration](#adding-a-new-integration) for how to create new integrations.
 
@@ -77,6 +78,16 @@ livecal/
 │   │   │   ├── calendar.ts         # Legacy calendar builder (for tests)
 │   │   │   └── duration.ts         # Event duration estimation
 │   │   │
+│   │   ├── chess/                  # Chess integration (Lichess)
+│   │   │   ├── README.md           # Integration documentation
+│   │   │   ├── types.ts            # API response types
+│   │   │   ├── definition.ts       # Declarative integration definition
+│   │   │   ├── api.ts              # Rate-limited API client
+│   │   │   ├── events.ts           # Filter and transform data to ICS events
+│   │   │   ├── board-sections.ts   # Merge events split by board range
+│   │   │   ├── time-control.ts     # Time control classification
+│   │   │   └── federations.ts      # FIDE country codes and names
+│   │   │
 │   │   └── tomorrowland/           # Tomorrowland integration
 │   │       ├── README.md           # Integration documentation
 │   │       ├── types.ts            # API response types
@@ -88,6 +99,8 @@ livecal/
 │   └── static/                     # Static files (homepage, etc.)
 │
 └── tests/
+    ├── cache.test.ts               # Cache request option tests
+    ├── chess-calendar.test.ts      # Chess calendar output tests
     ├── ibu-calendar.test.ts        # IBU calendar output tests
     ├── tomorrowland-calendar.test.ts # Tomorrowland calendar output tests
     └── tomorrowland-options.test.ts  # Tomorrowland options endpoint tests
@@ -222,6 +235,9 @@ HOST=0.0.0.0
 # Cache
 CACHE_DIR=./cache
 CACHE_CRON="0 * * * *"  # Every hour (cron format)
+
+# Chess (optional): identifies your server to Lichess
+LICHESS_USER_AGENT=ics-calendar-server
 ```
 
 ## Development Setup

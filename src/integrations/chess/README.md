@@ -1,0 +1,66 @@
+# Chess Integration
+
+## Overview
+
+Fetches over-the-board tournaments from the [Lichess Broadcast API](https://lichess.org/api#tag/broadcasts) and exposes a webcal endpoint. The API is free and needs no key.
+
+**Endpoint:** `webcal://<origin>/api/chess/calendar.ics`
+
+## Features
+
+- Covers the two highest Lichess tiers (4 and 5): world championships, elite events, strong opens and national leagues
+- One event per round or one per game
+- Filters by time control, nationality and player
+- Results are added as games finish, and finished rounds or games are marked with ✅
+
+## Query Parameters
+
+All parameters are optional. Separate multiple values with commas.
+
+| Parameter       | Type   | Default | Description                                          |
+| --------------- | ------ | ------- | ---------------------------------------------------- |
+| `groupBy`       | string | `round` | `round` or `game`                                    |
+| `timeControls`  | list   | all     | `classical`, `rapid`, `blitz`                        |
+| `nationalities` | list   | all     | FIDE federation codes, e.g. `NOR`                    |
+| `players`       | list   | all     | [FIDE IDs](https://ratings.fide.com), e.g. `1503014` |
+
+`nationalities` and `players` add together: a game matches when either player has a selected nationality **or** is a selected player. `timeControls` then narrows the result.
+
+> **Note:** `groupBy=game` without a nationality or player creates an event for every game, which can be thousands.
+
+### Example Requests
+
+```bash
+# Every round with a Norwegian player, plus Caruana
+curl "http://localhost:6699/api/chess/calendar.ics?nationalities=NOR&players=2020009"
+
+# One event per Carlsen game, rapid and blitz only
+curl "http://localhost:6699/api/chess/calendar.ics?players=1503014&timeControls=rapid,blitz&groupBy=game"
+```
+
+## Behavior
+
+- **Pairings** are often published only an hour or so before play. Until then, the round event lists the expected players. This also applies to `groupBy=game`, where game events replace the round event once pairings exist.
+- **Rounds are skipped** when they have no start time, or when the pairings show that nobody selected is playing.
+- **Upcoming tournaments** cannot match a nationality or player until Lichess publishes the participants. The player list in the web UI has the same limit.
+- **Split events** are merged. Lichess publishes large events as separate board ranges, such as "Boards 1-30" and "Boards 31+", and may list the same player in both.
+- **Finished tournaments** disappear from the calendar, because Lichess only lists active ones.
+- **End times** are estimates from the time control, and never pass the start of the next round.
+
+### Time Control
+
+Lichess often labels rapid and blitz events as `standard`. The category is therefore taken from the time control text using the FIDE limits (base minutes plus increment seconds), then from the tournament name, and only then from the Lichess label.
+
+| Category  | Minutes per player |
+| --------- | ------------------ |
+| Classical | 60 or more         |
+| Rapid     | More than 10       |
+| Blitz     | 10 or less         |
+
+## Rate Limiting
+
+Lichess allows one request at a time. Requests are queued with 300 ms between them, and paused for one minute after a `429` response. A cold cache can therefore take up to a minute without filters.
+
+If any request fails, the whole calendar request fails. A partial calendar would make calendar apps delete events. Completed requests stay cached, so the next attempt continues where the last one stopped.
+
+Lichess asks API clients to identify themselves. Set `LICHESS_USER_AGENT` to your website URL or application name.

@@ -16,6 +16,15 @@ export function buildHttpCalendarUrl(origin, fullPath) {
   return url.href
 }
 
+export function buildOptionsUrl(param, dependencyValue) {
+  if (!param.dependsOn) return param.optionsEndpoint
+  return `${param.optionsEndpoint}&${param.dependsOn}=${encodeURIComponent(dependencyValue)}`
+}
+
+export function getOptionLabel(options, value) {
+  return options.find(option => option.value === value)?.label ?? value
+}
+
 export function getRenderedOptionIndex(currentIndex, optionCount, resetActive) {
   if (optionCount === 0) return -1
   if (resetActive) return 0

@@ -1,7 +1,9 @@
 import { describe, expect, test } from 'bun:test'
 import {
   buildHttpCalendarUrl,
+  buildOptionsUrl,
   getNextOptionIndex,
+  getOptionLabel,
   getRenderedOptionIndex,
   resolveActiveOptionIndex,
   toggleSelectedValue,
@@ -22,6 +24,22 @@ describe('multi-select UI state', () => {
     expect(
       buildHttpCalendarUrl('http://localhost:6699', '/api/ibu/wc.ics')
     ).toBe('http://localhost:6699/api/ibu/wc.ics')
+  })
+
+  test('builds option URLs with and without a dependency', () => {
+    const optionsEndpoint = '/api/chess/options?field=players'
+
+    expect(buildOptionsUrl({ optionsEndpoint }, null)).toBe(optionsEndpoint)
+    expect(
+      buildOptionsUrl({ optionsEndpoint, dependsOn: 'weekend' }, 'W 1')
+    ).toBe('/api/chess/options?field=players&weekend=W%201')
+  })
+
+  test('labels selected chips by option label instead of raw value', () => {
+    const options = [{ value: '1503014', label: 'Carlsen, Magnus (NOR)' }]
+
+    expect(getOptionLabel(options, '1503014')).toBe('Carlsen, Magnus (NOR)')
+    expect(getOptionLabel(options, '42')).toBe('42')
   })
 
   test('renders a copy control inside each URL view', async () => {

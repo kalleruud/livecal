@@ -22,12 +22,13 @@ A minimal server that converts external APIs into webcal/ICS calendar subscripti
 
 Feature specifications live in the `docs/` folder.
 
-| Document                           | Description                     |
-| ---------------------------------- | ------------------------------- |
-| [Server & Routing](docs/server.md) | HTTP server and request routing |
-| [Caching](docs/cache.md)           | Disk-based response caching     |
-| [Scheduler](docs/scheduler.md)     | CRON-based cache refresh        |
-| [Web UI](docs/web-ui.md)           | Subscription form interactions  |
+| Document                                 | Description                     |
+| ---------------------------------------- | ------------------------------- |
+| [Server & Routing](docs/server.md)       | HTTP server and request routing |
+| [Caching](docs/cache.md)                 | Disk-based response caching     |
+| [Scheduler](docs/scheduler.md)           | CRON-based cache refresh        |
+| [Web UI](docs/web-ui.md)                 | Subscription form interactions  |
+| [Chess konsept](docs/konsept-chess.html) | Proposed chess integration      |
 
 ## Integrations
 

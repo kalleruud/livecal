@@ -18,22 +18,9 @@ A minimal server that converts external APIs into webcal/ICS calendar subscripti
 - Emoji prefixes for event types
 - Completed events marked with ✅
 
-## Documentation
-
-Feature specifications live in the `docs/` folder.
-
-| Document                                                     | Description                        |
-| ------------------------------------------------------------ | ---------------------------------- |
-| [Server & Routing](docs/server.md)                           | HTTP server and request routing    |
-| [Caching](docs/cache.md)                                     | Disk-based response caching        |
-| [Scheduler](docs/scheduler.md)                               | CRON-based cache refresh           |
-| [Web UI](docs/web-ui.md)                                     | Subscription form interactions     |
-| [Chess konsept](docs/konsept-chess.html)                     | Design of the chess integration    |
-| [Biathlon finish konsept](docs/konsept-biathlon-finish.html) | Design of biathlon event end times |
-
 ## Integrations
 
-Each integration lives in its own folder under `src/integrations/` with its own README.
+Each integration lives in its own folder under `src/integrations/`.
 
 | Integration            | Endpoint                       | Documentation                                                                      |
 | ---------------------- | ------------------------------ | ---------------------------------------------------------------------------------- |
@@ -47,11 +34,6 @@ See [Adding a New Integration](#adding-a-new-integration) for how to create new 
 
 ```
 livecal/
-├── docs/                           # Feature documentation
-│   ├── cache.md                    # Disk caching
-│   ├── scheduler.md                # CRON scheduler
-│   └── server.md                   # HTTP server & routing
-│
 ├── src/
 │   ├── index.ts                    # Application entry point (Bun.serve)
 │   │
@@ -122,7 +104,6 @@ Integrations are defined declaratively - you specify **what** your integration n
 ```
 src/integrations/
 └── myservice/
-    ├── README.md       # Integration documentation
     ├── types.ts        # API response types
     ├── definition.ts   # Declarative integration definition
     ├── api.ts          # External API client
@@ -209,8 +190,6 @@ export const integrations = [
 ```
 
 4. Add tests for the `toEvents` function in `tests/myservice-calendar.test.ts`
-
-5. Update this README with the new integration endpoint
 
 ### Parameter Types
 

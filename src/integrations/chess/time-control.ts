@@ -25,11 +25,10 @@ function normalize(text: string): string {
     })
 }
 
-/**
- * Thinking time per player in minutes over 60 moves, which is how FIDE
- * compares time controls: base time plus one minute per increment second.
- */
-function parseMinutesPerPlayer(rawText: string): number | undefined {
+/** Minutes per player without increments, and the increment in seconds */
+export function parseClock(
+  rawText: string
+): { minutes: number; increment: number } | undefined {
   const text = normalize(rawText)
   const base = text.match(/^\D*(\d+)/)?.[1]
   if (!base) return undefined
@@ -43,7 +42,16 @@ function parseMinutesPerPlayer(rawText: string): number | undefined {
     text.match(/\+\s*(\d+)\s*$/)?.[1] ??
     0
 
-  return Number(base) + extraPeriods + Number(increment)
+  return { minutes: Number(base) + extraPeriods, increment: Number(increment) }
+}
+
+/**
+ * Thinking time per player in minutes over 60 moves, which is how FIDE
+ * compares time controls: base time plus one minute per increment second.
+ */
+function parseMinutesPerPlayer(text: string): number | undefined {
+  const clock = parseClock(text)
+  return clock && clock.minutes + clock.increment
 }
 
 function findKeywords(text: string): TimeControl[] {

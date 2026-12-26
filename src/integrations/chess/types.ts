@@ -26,6 +26,8 @@ export interface ChessRound {
   /** Unix milliseconds. Missing when the time is unknown. */
   startsAt?: number
   finishedAt?: number
+  /** Set when `startsAt` was moved from the planned time */
+  minutesLate?: number
 }
 
 export interface ChessTourWithRounds {
@@ -51,19 +53,34 @@ export interface ChessGame {
   status?: string
 }
 
+/** A game as returned by the Lichess API */
+export interface ChessBoard {
+  id: string
+  /** Missing until Lichess knows at least one of the players */
+  players?: Array<
+    Omit<ChessPlayer, 'name'> & {
+      name?: string | null
+      /** Remaining time in hundredths of a second */
+      clock?: number
+    }
+  >
+  status?: string
+  /** Current position */
+  fen?: string
+  /** Seconds since the last move in an ongoing game */
+  thinkTime?: number
+}
+
 export interface ChessRoundResponse {
-  games?: Array<{
-    id: string
-    /** Missing until Lichess knows at least one of the players */
-    players?: Array<Omit<ChessPlayer, 'name'> & { name?: string | null }>
-    status?: string
-  }>
+  games?: ChessBoard[]
 }
 
 export interface ChessPairings {
   games: ChessGame[]
   /** False while some boards still lack players */
   isComplete: boolean
+  /** Real start time according to the clocks, if known */
+  startedAt?: number
 }
 
 export interface ChessTournament extends ChessTourWithRounds {

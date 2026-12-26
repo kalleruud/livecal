@@ -45,7 +45,10 @@ curl "http://localhost:6699/api/chess/calendar.ics?players=1503014&timeControls=
 - **Upcoming tournaments** cannot match a nationality or player until Lichess publishes the participants. The player list in the web UI has the same limit.
 - **Split events** are merged. Lichess publishes large events as separate board ranges, such as "Boards 1-30" and "Boards 31+", and may list the same player in both. If only some sections have pairings, the round event stays for the players still waiting for one.
 - **Finished tournaments** disappear from the calendar, because Lichess only lists active ones.
-- **Updates** follow the server's cache schedule (`CACHE_CRON`, hourly by default), so new pairings and results can lag by up to an hour. Results of finished rounds are kept in memory until restart, so later corrections do not show.
+- **Placeholder pairings** are ignored. Organisers sometimes fill the next round with a copy of the current one until the real pairings are ready.
+- **Late rounds** are moved in rapid and blitz events. Lichess only publishes the planned start, so the real one is calculated from the clocks: backwards from now for games in progress, or from the end of the round for the longest game. A delay of 5 minutes or more carries over to the remaining rounds of the session, and the description says how late the round is. Classical events keep the planned time.
+- **Planned times** come from Lichess and can include the broadcast delay, typically 2 to 15 minutes after the official start.
+- **Updates:** the schedule, and rounds that are in progress or start within two hours, are at most 5 minutes old. Everything else follows the server's cache schedule (`CACHE_CRON`, hourly by default). Your calendar app decides how often it asks for updates. Results of finished rounds are kept in memory until restart, so later corrections do not show.
 - **End times** are estimates from the time control, and never pass the start of the next round.
 
 ### Time Control

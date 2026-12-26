@@ -283,6 +283,42 @@ test('omits the pairing notice when all selected players are paired', () => {
   expect(event?.description).not.toContain('Pairings not published')
 })
 
+describe('chess placeholder pairings', () => {
+  const getUids = (nextGames: ChessGame[], nextStatus = '*') =>
+    eventsFor(
+      { groupBy: 'game' },
+      makeTournament({
+        games: new Map([
+          ['r1', [game1, game2]],
+          [
+            'r2',
+            nextGames.map(game => ({
+              ...game,
+              id: `${game.id}-next`,
+              status: nextStatus,
+            })),
+          ],
+        ]),
+      })
+    ).map(event => event.uid)
+
+  test('ignores a copy of the previous round', () => {
+    expect(getUids([game2, game1])).toEqual([
+      'lichess-game-g1',
+      'lichess-game-g2',
+      'lichess-round-r2',
+    ])
+  })
+
+  test('keeps new pairings, swapped colours, single games and results', () => {
+    const swapped = { ...game1, players: game1.players.toReversed() }
+
+    expect(getUids([swapped, game2])).toContain('lichess-game-g1-next')
+    expect(getUids([game1])).toContain('lichess-game-g1-next')
+    expect(getUids([game1, game2], '1-0')).toContain('lichess-game-g1-next')
+  })
+})
+
 describe('chess events per game', () => {
   test('creates one event per matching game', () => {
     const events = eventsFor({ groupBy: 'game', nationalities: ['NOR', 'USA'] })
@@ -518,7 +554,7 @@ describe('chess games from Lichess', () => {
     ])
     const round = makeRound()
 
-    expect(await fetchPairings(round)).toEqual({
+    expect(await fetchPairings(makeTour(), round)).toEqual({
       games: [
         {
           id: 'b',
@@ -534,19 +570,25 @@ describe('chess games from Lichess', () => {
   test('remembers finished rounds only once they have results', async () => {
     const round = makeRound(START)
     respondWith([])
-    expect((await fetchPairings(round)).games).toEqual([])
+    expect((await fetchPairings(makeTour(), round)).games).toEqual([])
 
     await expire(round.id)
     respondWith([{ id: game1.id, players: game1.players }])
-    expect((await fetchPairings(round)).games[0]?.status).toBeUndefined()
+    expect(
+      (await fetchPairings(makeTour(), round)).games[0]?.status
+    ).toBeUndefined()
 
     await expire(round.id)
     respondWith([{ ...game1, status: '1-0' }])
-    expect((await fetchPairings(round)).games[0]?.status).toBe('1-0')
+    expect((await fetchPairings(makeTour(), round)).games[0]?.status).toBe(
+      '1-0'
+    )
 
     await expire(round.id)
     respondWith([])
-    expect((await fetchPairings(round)).games[0]?.status).toBe('1-0')
+    expect((await fetchPairings(makeTour(), round)).games[0]?.status).toBe(
+      '1-0'
+    )
   })
 })
 

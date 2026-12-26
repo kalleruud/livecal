@@ -1,9 +1,11 @@
-import request from '../../server/cache.ts'
+import request, { type RequestOptions } from '../../server/cache.ts'
+import { detectStart } from './start-times.ts'
 import type {
   ChessPairings,
   ChessPlayer,
   ChessRound,
   ChessRoundResponse,
+  ChessTour,
   ChessTourWithRounds,
 } from './types.ts'
 
@@ -17,6 +19,11 @@ const MIN_TIER = 4
 const REQUEST_SPACING_MS = 300
 const REQUEST_TIMEOUT_MS = 15_000
 const RATE_LIMIT_PAUSE_MS = 60_000
+
+/** Schedules, pairings and clocks change during play */
+const LIVE_MAX_AGE_MS = 5 * 60 * 1000
+/** Rounds starting this soon may already have pairings */
+const LIVE_WINDOW_MS = 2 * 60 * 60 * 1000
 
 let queue: Promise<unknown> = Promise.resolve()
 let lastRequestAt = 0
@@ -59,12 +66,14 @@ async function politeFetch(url: string): Promise<Response> {
 /** Lichess allows one request at a time, across all calendar requests. */
 function requestInTurn<T extends object>(
   path: string,
-  parse?: (text: string) => T
+  options: Omit<RequestOptions<T>, 'fetcher'> & {
+    fetcher?: RequestOptions<T>['fetcher']
+  } = {}
 ): Promise<T> {
   const result = queue.then(() =>
     request<T>(`${BASE_URL}${path}`, INTEGRATION_ID, {
       fetcher: politeFetch,
-      parse,
+      ...options,
     })
   )
   queue = result.catch(() => {})
@@ -80,10 +89,10 @@ function parseNdjson<T>(text: string): T[] {
 
 /** Active and upcoming high-tier tournaments with their rounds. */
 export async function fetchTournaments(): Promise<ChessTourWithRounds[]> {
-  const all = await requestInTurn(
-    `/api/broadcast?nb=${TOURNAMENT_LIMIT}`,
-    text => parseNdjson<ChessTourWithRounds>(text)
-  )
+  const all = await requestInTurn(`/api/broadcast?nb=${TOURNAMENT_LIMIT}`, {
+    parse: parseNdjson<ChessTourWithRounds>,
+    maxAge: LIVE_MAX_AGE_MS,
+  })
 
   const activeRounds = new Set(all.flatMap(t => t.rounds.map(r => r.id)))
   for (const id of finishedRounds.keys()) {
@@ -98,23 +107,43 @@ export function fetchPlayers(tourId: string): Promise<ChessPlayer[]> {
   return requestInTurn<ChessPlayer[]>(`/broadcast/${tourId}/players`)
 }
 
+/** Clocks are only meaningful together with the time they were read. */
+async function fetchWithTimestamp(url: string): Promise<Response> {
+  const response = await politeFetch(url)
+  if (!response.ok) return response
+  return Response.json({ fetchedAt: Date.now(), body: await response.json() })
+}
+
 /** Has no games until the pairings are published. */
-export async function fetchPairings(round: ChessRound): Promise<ChessPairings> {
+export async function fetchPairings(
+  tour: ChessTour,
+  round: ChessRound
+): Promise<ChessPairings> {
   const known = finishedRounds.get(round.id)
   if (known) return known
 
-  const { games: boards = [] } = await requestInTurn<ChessRoundResponse>(
-    `/api/broadcast/-/-/${round.id}`
-  )
+  const isLive =
+    !round.finishedAt && (round.startsAt ?? 0) <= Date.now() + LIVE_WINDOW_MS
+  const { fetchedAt, body } = await requestInTurn<{
+    fetchedAt: number
+    body: ChessRoundResponse
+  }>(`/api/broadcast/-/-/${round.id}`, {
+    fetcher: fetchWithTimestamp,
+    maxAge: isLive ? LIVE_MAX_AGE_MS : undefined,
+  })
+  const boards = body.games ?? []
   const isNamed = (player: { name?: string | null }) => Boolean(player.name)
   const games = boards
     .filter(({ players }) => players?.some(isNamed))
     .map(({ id, players = [], status }) => ({
       id,
       url: `${round.url}/${id}`,
-      players: players.map(player => ({
-        ...player,
-        name: player.name || 'TBD',
+      players: players.map(({ name, title, rating, fideId, fed }) => ({
+        name: name || 'TBD',
+        title,
+        rating,
+        fideId,
+        fed,
       })),
       status,
     }))
@@ -123,6 +152,7 @@ export async function fetchPairings(round: ChessRound): Promise<ChessPairings> {
   )
   const pairings = {
     games,
+    startedAt: detectStart(tour, round, boards, fetchedAt),
     isComplete:
       games.length > 0 && (Boolean(round.finishedAt) || isEveryBoardNamed),
   }

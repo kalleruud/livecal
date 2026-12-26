@@ -1,5 +1,7 @@
 import type { IcsEvent } from 'ts-ics'
 import { mergeBoardSections } from './board-sections.ts'
+import { dropCopiedPairings } from './copied-pairings.ts'
+import { adjustStartTimes } from './start-times.ts'
 import { estimateRoundDuration, getTimeControls } from './time-control.ts'
 import type {
   ChessGame,
@@ -76,6 +78,7 @@ function describeTour({ name, info }: ChessTour, round: ChessRound): string {
   return [
     name,
     round.name,
+    round.minutesLate && `Running about ${round.minutesLate} min late`,
     info?.tc && `Time control: ${info.tc}`,
     info?.format && `Format: ${info.format}`,
   ]
@@ -192,7 +195,12 @@ export function tournamentsToEvents(
   const matching = tournaments.filter(({ tour }) =>
     matchesTimeControl(tour, params)
   )
-  return mergeBoardSections(matching).flatMap(tournament =>
-    tournament.rounds.flatMap(round => roundToEvents(tournament, round, params))
-  )
+  return mergeBoardSections(matching)
+    .map(dropCopiedPairings)
+    .map(adjustStartTimes)
+    .flatMap(tournament =>
+      tournament.rounds.flatMap(round =>
+        roundToEvents(tournament, round, params)
+      )
+    )
 }

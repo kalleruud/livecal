@@ -9,7 +9,7 @@ const DEFAULT_DURATION: Record<TimeControl, number> = {
 }
 
 const HOURS =
-  /(\d+(?:[.,]\d+)?)(?::(\d{2}))?\s*h(?:ours?|rs?)?(?:\s*(\d+)(?:\s*min\w*)?)?\b/gi
+  /(\d+(?:[.,]\d+)?)(?::(\d{2}))?\s*h(?:ours?|rs?)?(?:\s*(\d+)(?:\s*m(?:in\w*)?)?)?\b/gi
 
 /** Drop move counts and turn hours, such as "1h30" or "1.5 hours", into minutes */
 function normalize(text: string): string {

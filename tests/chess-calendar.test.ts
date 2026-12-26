@@ -116,6 +116,7 @@ describe('chess time controls', () => {
     ['2 hours for 40 moves + 30 sec', 'classical'],
     ['40 moves / 2 hours', 'classical'],
     ['1h30 + 30s', 'classical'],
+    ['1h30m + 30s', 'classical'],
     ['1.5 hours + 30 sec', 'classical'],
     ['1½ hours + 30 sec', 'classical'],
     ['1:30h + 30s', 'classical'],
@@ -270,6 +271,16 @@ describe('chess partial pairings', () => {
       expect(events[0]?.description).toContain('Expected players:\nGM Carlsen')
     }
   )
+})
+
+test('omits the pairing notice when all selected players are paired', () => {
+  const tournament = makeTournament({
+    pairings: new Map([['r1', { games: [game1], isComplete: false }]]),
+  })
+  const [event] = eventsFor({ players: ['1503014'] }, tournament)
+
+  expect(event?.description).toContain('GM Yuffa')
+  expect(event?.description).not.toContain('Pairings not published')
 })
 
 describe('chess events per game', () => {

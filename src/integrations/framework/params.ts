@@ -42,6 +42,8 @@ export interface DynamicSelectParam<TParams> {
   multiple?: boolean
   placeholder?: string
   description?: string
+  /** A few fixed choices, shown inline in the web UI instead of in a picker */
+  options?: Array<{ value: string; label: string }>
   /** Fields this param depends on (used to refresh options) */
   dependsOn?: Array<keyof TParams>
   /** Fetch available options based on current params */

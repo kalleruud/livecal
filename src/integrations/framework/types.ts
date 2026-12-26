@@ -14,8 +14,14 @@ export interface CalendarIntegration<TData, TParams> {
   /** Human-readable name for the integration */
   name: string
 
-  /** Optional helper text displayed with the integration in the web UI */
+  /** Optional helper text displayed with the filters in the web UI */
   description?: string
+
+  /** Optional few words about the calendar's content, shown under its name */
+  tagline?: string
+
+  /** Paper colour in the web UI, as a hex value. Text on it is dark navy. */
+  color?: string
 
   /** Calendar metadata for ICS output */
   calendar: {
@@ -34,6 +40,12 @@ export interface CalendarIntegration<TData, TParams> {
   /** Fetch data from external API(s) */
   fetchData: (params: TParams) => Promise<TData>
 
+  /**
+   * Optional check for integrations whose `fetchData` hides upstream failures.
+   * When false, the preview reports a failure instead of an empty calendar.
+   */
+  isComplete?: (data: TData) => boolean
+
   /** Transform fetched data into ICS events */
   toEvents: (data: TData, params: TParams) => IcsEvent[]
 }
@@ -46,7 +58,11 @@ export interface RegisteredIntegration {
   id: string
   name: string
   description?: string
+  tagline?: string
+  color?: string
   basePath: string
+  calendarPath: string
+  previewPath: string
   routes: Route[]
   paramMetadata: ParamMetadata[]
 }

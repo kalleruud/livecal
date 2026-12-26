@@ -1,4 +1,8 @@
-import { createCalendarHandler, createOptionsHandler } from './handlers.ts'
+import {
+  createCalendarHandler,
+  createOptionsHandler,
+  createPreviewHandler,
+} from './handlers.ts'
 import type { CustomValidator, ParamDef, ParamSchema } from './params.ts'
 import type {
   CalendarIntegration,
@@ -61,6 +65,7 @@ function schemaToMetadata<TParams>(
           type: 'multi-select-dynamic',
           placeholder: def.placeholder,
           description: def.description,
+          options: def.options,
           optionsEndpoint: `${basePath}/options?field=${name}`,
           dependsOn: def.dependsOn?.[0] as string | undefined,
         })
@@ -115,11 +120,17 @@ export function createIntegration<TData, TParams>(
 ): RegisteredIntegration {
   const basePath = `/api/${definition.id}`
 
+  const calendarPath = `${basePath}/${definition.endpoint}`
+  const previewPath = `${basePath}/preview`
+
   const routes: Route[] = [
-    // Main calendar endpoint
     {
-      path: `${basePath}/${definition.endpoint}`,
+      path: calendarPath,
       handler: createCalendarHandler(definition, options?.validate),
+    },
+    {
+      path: previewPath,
+      handler: createPreviewHandler(definition, options?.validate),
     },
   ]
 
@@ -135,7 +146,11 @@ export function createIntegration<TData, TParams>(
     id: definition.id,
     name: definition.name,
     description: definition.description,
+    tagline: definition.tagline,
+    color: definition.color,
     basePath,
+    calendarPath,
+    previewPath,
     routes,
     paramMetadata: schemaToMetadata(definition.params, basePath),
   }

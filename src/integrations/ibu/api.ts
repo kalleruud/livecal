@@ -10,20 +10,25 @@ import {
 const INTEGRATION_ID = 'ibu'
 const BASE_URL = 'https://bw.biathlonresults.com/modules/sportapi/api'
 
-export async function fetchEvents(seasonIds: string[]): Promise<IBUEvent[]> {
-  const results = await Promise.all(
+/** Fetch events by season. Seasons that could not be loaded are left out. */
+export async function fetchEvents(
+  seasonIds: string[]
+): Promise<Map<string, IBUEvent[]>> {
+  const map = new Map<string, IBUEvent[]>()
+
+  await Promise.all(
     seasonIds.map(async seasonId => {
       try {
-        return await request<IBUEvent[]>(
+        const events = await request<IBUEvent[]>(
           `${BASE_URL}/Events?SeasonId=${seasonId}`,
           INTEGRATION_ID
         )
-      } catch {
-        return []
-      }
+        map.set(seasonId, events)
+      } catch {}
     })
   )
-  return results.flat()
+
+  return map
 }
 
 export async function fetchCompetitions(

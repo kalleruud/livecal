@@ -1,7 +1,34 @@
-import type { IcsCalendar } from 'ts-ics'
+import type { IcsCalendar, IcsEvent } from 'ts-ics'
 import { generateIcsCalendar } from 'ts-ics'
 import { type CustomValidator, type ParamDef, parseParams } from './params.ts'
+import { createPreview } from './preview.ts'
 import type { CalendarIntegration } from './types.ts'
+
+/**
+ * Validate the request's params and build the events they select.
+ * Returns an error response when the params are invalid.
+ */
+async function loadEvents<TData, TParams>(
+  req: Request,
+  definition: CalendarIntegration<TData, TParams>,
+  customValidator?: CustomValidator<TParams>
+): Promise<{ params: TParams; data: TData; events: IcsEvent[] } | Response> {
+  const rawParams = Object.fromEntries(new URL(req.url).searchParams)
+
+  const result = parseParams<TParams>(rawParams, definition.params)
+  if (!result.success) {
+    return new Response(result.error, { status: 400 })
+  }
+  const { params } = result
+
+  const error = customValidator?.(params)
+  if (error) {
+    return new Response(error, { status: 400 })
+  }
+
+  const data = await definition.fetchData(params)
+  return { params, data, events: definition.toEvents(data, params) }
+}
 
 /**
  * Create the main calendar route handler for an integration.
@@ -11,29 +38,9 @@ export function createCalendarHandler<TData, TParams>(
   customValidator?: CustomValidator<TParams>
 ): (req: Request) => Promise<Response> {
   return async (req: Request): Promise<Response> => {
-    const url = new URL(req.url)
-    const rawParams = Object.fromEntries(url.searchParams)
-
-    // Parse and validate params using schema
-    const result = parseParams<TParams>(rawParams, definition.params)
-    if (!result.success) {
-      return new Response(result.error, { status: 400 })
-    }
-    const params = result.params
-
-    // Run custom validation if provided
-    if (customValidator) {
-      const error = customValidator(params)
-      if (error) {
-        return new Response(error, { status: 400 })
-      }
-    }
-
-    // Fetch data from external API
-    const data = await definition.fetchData(params)
-
-    // Transform data to ICS events
-    const events = definition.toEvents(data, params)
+    const loaded = await loadEvents(req, definition, customValidator)
+    if (loaded instanceof Response) return loaded
+    const { params, events } = loaded
 
     // Build calendar with metadata
     const calendarName =
@@ -60,6 +67,23 @@ export function createCalendarHandler<TData, TParams>(
     return new Response(icsContent, {
       headers: { 'Content-Type': 'text/calendar; charset=utf-8' },
     })
+  }
+}
+
+/**
+ * Create the preview handler: the calendar's next events as JSON for the web UI.
+ */
+export function createPreviewHandler<TData, TParams>(
+  definition: CalendarIntegration<TData, TParams>,
+  customValidator?: CustomValidator<TParams>
+): (req: Request) => Promise<Response> {
+  return async (req: Request): Promise<Response> => {
+    const loaded = await loadEvents(req, definition, customValidator)
+    if (loaded instanceof Response) return loaded
+    if (definition.isComplete?.(loaded.data) === false) {
+      return new Response('The source could not be loaded', { status: 502 })
+    }
+    return Response.json(createPreview(loaded.events, new Date()))
   }
 }
 

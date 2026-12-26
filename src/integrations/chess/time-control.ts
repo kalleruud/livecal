@@ -8,14 +8,21 @@ const DEFAULT_DURATION: Record<TimeControl, number> = {
   blitz: 20 * MINUTE,
 }
 
-/** "1h30" and "2 hours" become minutes. Move counts would only confuse. */
+const HOURS =
+  /(\d+(?:[.,]\d+)?)(?::(\d{2}))?\s*h(?:ours?|rs?)?(?:\s*(\d+)(?:\s*min\w*)?)?\b/gi
+
+/** Drop move counts and turn hours, such as "1h30" or "1.5 hours", into minutes */
 function normalize(text: string): string {
   return text
     .replace(/\d+\s*moves/gi, '')
-    .replace(
-      /(\d+)\s*h(?:ours?|rs?)?(?:\s*(\d+)(?:\s*min\w*)?)?\b/gi,
-      (_, hours, minutes) => `${Number(hours) * 60 + Number(minutes ?? 0)} min`
-    )
+    .replace(/(\d+)\s*½/g, '$1.5')
+    .replace(/\d+\s*\/(?=\s*\d+\s*h)/gi, '')
+    .replace(HOURS, (_, hours, clockMinutes, minutes) => {
+      const total =
+        Number(hours.replace(',', '.')) * 60 +
+        Number(clockMinutes ?? minutes ?? 0)
+      return `${total} min`
+    })
 }
 
 /**

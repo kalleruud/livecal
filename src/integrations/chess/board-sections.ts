@@ -1,58 +1,73 @@
-import type { ChessGame, ChessRound, ChessTournament } from './types.ts'
+import type { ChessPairings, ChessRound, ChessTournament } from './types.ts'
 
 /** Matches "| Boards 1-30" and "| Boards 31+" */
 const SECTION_SUFFIX = /\s*\|?\s*Boards\s+\d+\s*(?:[-–]\s*\d+|\+)/i
 
-function mergeSections(sections: ChessTournament[]): ChessTournament {
-  // A fixed base keeps event UIDs stable when Lichess reorders its list
-  const sorted = sections.toSorted((a, b) => a.tour.id.localeCompare(b.tour.id))
-  const [base, ...others] = sorted as [ChessTournament, ...ChessTournament[]]
+/** Sections of one round may start a little apart */
+const START_TOLERANCE_MS = 30 * 60 * 1000
 
-  const games = new Map<string, ChessGame[]>()
-  const incompleteRounds = new Set<string>()
-  const matchedRounds = new Set<string>()
-  const rounds = base.rounds.map((round): ChessRound => {
-    const sectionRounds = [{ round, games: base.games.get(round.id) ?? [] }]
-    for (const section of others) {
-      // Start times can differ a little between sections
-      const sameName = section.rounds.filter(
-        r => r.name === round.name && !matchedRounds.has(r.id)
-      )
-      const match =
-        sameName.find(r => r.startsAt === round.startsAt) ?? sameName[0]
-      if (!match) continue
-      matchedRounds.add(match.id)
-      sectionRounds.push({
-        round: match,
-        games: section.games.get(match.id) ?? [],
-      })
-    }
+interface SectionRound {
+  section: ChessTournament
+  round: ChessRound
+}
 
-    games.set(
-      round.id,
-      sectionRounds.flatMap(section => section.games)
-    )
-    if (
-      sectionRounds.some(section => section.games.length === 0) &&
-      !sectionRounds.some(section => section.round.finishedAt)
-    ) {
-      incompleteRounds.add(round.id)
-    }
-    const allFinished = sectionRounds.every(s => s.round.finishedAt)
-    return {
-      ...round,
-      finishedAt: allFinished ? round.finishedAt : undefined,
-    }
-  })
+function isSameRound(a: ChessRound, b: ChessRound): boolean {
+  if (a.name !== b.name) return false
+  if (!a.startsAt || !b.startsAt) return true
+  return Math.abs(a.startsAt - b.startsAt) <= START_TOLERANCE_MS
+}
 
-  // Keep rounds that only exist in one section
-  for (const section of others) {
+function groupRounds(sections: ChessTournament[]): SectionRound[][] {
+  const groups: SectionRound[][] = []
+  for (const section of sections) {
     for (const round of section.rounds) {
-      if (matchedRounds.has(round.id)) continue
-      rounds.push(round)
-      games.set(round.id, section.games.get(round.id) ?? [])
+      const group = groups.find(
+        entries =>
+          entries.every(entry => entry.section !== section) &&
+          entries.every(entry => isSameRound(entry.round, round))
+      )
+      if (group) group.push({ section, round })
+      else groups.push([{ section, round }])
     }
   }
+  return groups
+}
+
+function mergePairings(
+  entries: SectionRound[],
+  sectionCount: number
+): ChessPairings {
+  const pairings = entries.map(({ section, round }) =>
+    section.pairings.get(round.id)
+  )
+  const games = pairings.flatMap(p => p?.games ?? [])
+  const isPlayed = entries.some(({ round }) => round.finishedAt)
+  const isEverySectionPublished =
+    entries.length === sectionCount && pairings.every(p => p?.isComplete)
+
+  return {
+    games,
+    isComplete: games.length > 0 && (isPlayed || isEverySectionPublished),
+  }
+}
+
+function mergeSections(sections: ChessTournament[]): ChessTournament {
+  // A fixed order keeps event UIDs stable when Lichess reorders its list
+  const sorted = sections.toSorted((a, b) => a.tour.id.localeCompare(b.tour.id))
+  const [base] = sorted as [ChessTournament, ...ChessTournament[]]
+
+  const pairings = new Map<string, ChessPairings>()
+  const rounds = groupRounds(sorted).map((entries): ChessRound => {
+    const [first] = entries as [SectionRound, ...SectionRound[]]
+    const allFinished = entries.every(({ round }) => round.finishedAt)
+
+    pairings.set(first.round.id, mergePairings(entries, sections.length))
+    return {
+      ...first.round,
+      startsAt: entries.find(({ round }) => round.startsAt)?.round.startsAt,
+      finishedAt: allFinished ? first.round.finishedAt : undefined,
+    }
+  })
 
   const players = new Map(
     sorted
@@ -64,8 +79,7 @@ function mergeSections(sections: ChessTournament[]): ChessTournament {
     tour: { ...base.tour, name: base.tour.name.replace(SECTION_SUFFIX, '') },
     rounds,
     players: [...players.values()],
-    games,
-    incompleteRounds,
+    pairings,
   }
 }
 

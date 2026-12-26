@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { generateIcsCalendar } from 'ts-ics'
-import { fetchGames, resetState } from '../src/integrations/chess/api.ts'
+import { fetchPairings, resetState } from '../src/integrations/chess/api.ts'
 import chessIntegration from '../src/integrations/chess/definition.ts'
 import { tournamentsToEvents } from '../src/integrations/chess/events.ts'
 import {
@@ -65,9 +65,14 @@ function makeTour(tc?: string, name = 'World Rapid | Open'): ChessTour {
   }
 }
 
-function makeTournament(
-  overrides: Partial<ChessTournament> = {}
-): ChessTournament {
+type TournamentOverrides = Partial<ChessTournament> & {
+  games?: Map<string, ChessGame[]>
+}
+
+function makeTournament({
+  games = new Map([['r1', [game1, game2]]]),
+  ...overrides
+}: TournamentOverrides = {}): ChessTournament {
   return {
     tour: makeTour('15 min + 10 sec / move'),
     rounds: [
@@ -80,7 +85,12 @@ function makeTournament(
       },
     ],
     players: [caruana, carlsen, pragg, yuffa],
-    games: new Map([['r1', [game1, game2]]]),
+    pairings: new Map(
+      Array.from(games, ([id, games]) => [
+        id,
+        { games, isComplete: games.length > 0 },
+      ])
+    ),
     ...overrides,
   }
 }
@@ -106,6 +116,12 @@ describe('chess time controls', () => {
     ['2 hours for 40 moves + 30 sec', 'classical'],
     ['40 moves / 2 hours', 'classical'],
     ['1h30 + 30s', 'classical'],
+    ['1.5 hours + 30 sec', 'classical'],
+    ['1½ hours + 30 sec', 'classical'],
+    ['1:30h + 30s', 'classical'],
+    ['1,5h', 'classical'],
+    ['40/2h, 20/1h, G/30', 'classical'],
+    ['1h', 'classical'],
     ['40 moves in 90 min f.b. 30 minutes with 30 seconds added', 'classical'],
   ])('classifies "%s" as %s despite the Lichess label', (tc, expected) => {
     expect(getTimeControls(makeTour(tc))).toEqual([expected as never])
@@ -238,6 +254,22 @@ describe('chess events per round', () => {
 
     expect(eventsFor({}, tournament)[0]?.description).toEndWith('… and 5 more')
   })
+})
+
+describe('chess partial pairings', () => {
+  const tournament = makeTournament({
+    pairings: new Map([['r1', { games: [game2], isComplete: false }]]),
+  })
+
+  test.each(['round', 'game'] as const)(
+    'keeps the round for unpaired players when grouped by %s',
+    groupBy => {
+      const events = eventsFor({ groupBy, players: ['1503014'] }, tournament)
+
+      expect(events[0]?.uid).toBe('lichess-round-r1')
+      expect(events[0]?.description).toContain('Expected players:\nGM Carlsen')
+    }
+  )
 })
 
 describe('chess events per game', () => {
@@ -387,6 +419,51 @@ describe('chess board sections', () => {
     }
   )
 
+  test('merges a round that the first section lacks', () => {
+    const [round1] = rest.rounds
+    const first = { ...rest, rounds: [round1!] }
+    const events = tournamentsToEvents(
+      [first, top, makeSection('c', 'Boards 61+', [])],
+      { groupBy: 'round', players: ['1503014'] }
+    )
+
+    expect(events.map(event => event.uid)).toEqual([
+      'lichess-round-a1',
+      'lichess-round-b2',
+    ])
+  })
+
+  test('keeps expected players when another section lacks the round', () => {
+    const lower = { ...rest, rounds: rest.rounds.slice(1) }
+    const upper = makeSection('b', 'Boards 1-30', [game2])
+    const events = tournamentsToEvents([lower, upper], {
+      groupBy: 'round',
+      players: ['1503014'],
+    })
+
+    expect(events.map(event => event.uid)).toContain('lichess-round-b1')
+  })
+
+  test('uses a known start time and keeps distant rounds apart', () => {
+    const untimed = {
+      ...rest,
+      rounds: rest.rounds.map(r => ({ ...r, startsAt: undefined })),
+    }
+    const [event] = tournamentsToEvents([untimed, top], { groupBy: 'round' })
+    expect(event?.start).toEqual({ date: new Date(START) })
+
+    const nextDay = {
+      ...rest,
+      rounds: rest.rounds.map(r => ({
+        ...r,
+        startsAt: (r.startsAt ?? 0) + 24 * HOUR,
+      })),
+    }
+    expect(
+      tournamentsToEvents([top, nextDay], { groupBy: 'round' })
+    ).toHaveLength(4)
+  })
+
   test('merges rounds whose start times differ slightly', () => {
     const delayed = {
       ...rest,
@@ -430,28 +507,35 @@ describe('chess games from Lichess', () => {
     ])
     const round = makeRound()
 
-    expect(await fetchGames(round)).toEqual([
-      {
-        id: 'b',
-        url: `${round.url}/b`,
-        players: [{ name: 'Carlsen, Magnus' }, { name: 'TBD' }],
-        status: undefined,
-      },
-    ])
+    expect(await fetchPairings(round)).toEqual({
+      games: [
+        {
+          id: 'b',
+          url: `${round.url}/b`,
+          players: [{ name: 'Carlsen, Magnus' }, { name: 'TBD' }],
+          status: undefined,
+        },
+      ],
+      isComplete: false,
+    })
   })
 
   test('remembers finished rounds only once they have results', async () => {
     const round = makeRound(START)
     respondWith([])
-    expect(await fetchGames(round)).toEqual([])
+    expect((await fetchPairings(round)).games).toEqual([])
+
+    await expire(round.id)
+    respondWith([{ id: game1.id, players: game1.players }])
+    expect((await fetchPairings(round)).games[0]?.status).toBeUndefined()
 
     await expire(round.id)
     respondWith([{ ...game1, status: '1-0' }])
-    expect(await fetchGames(round)).toHaveLength(1)
+    expect((await fetchPairings(round)).games[0]?.status).toBe('1-0')
 
     await expire(round.id)
     respondWith([])
-    expect(await fetchGames(round)).toHaveLength(1)
+    expect((await fetchPairings(round)).games[0]?.status).toBe('1-0')
   })
 })
 

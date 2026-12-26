@@ -682,7 +682,7 @@ describe('chess endpoints', () => {
     responses[roundPath as string] = () => new Response('', { status: 429 })
 
     await expect(call('/api/chess/calendar.ics')).rejects.toThrow('429')
-    await expect(call('/api/chess/calendar.ics')).rejects.toThrow('rate limit')
+    await expect(call('/api/chess/calendar.ics')).rejects.toThrow('try again')
 
     expect(requested.filter(path => path === roundPath)).toHaveLength(1)
   })

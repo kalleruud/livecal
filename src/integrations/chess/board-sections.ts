@@ -33,6 +33,10 @@ function groupRounds(sections: ChessTournament[]): SectionRound[][] {
   return groups
 }
 
+function getPlannedStart(entries: SectionRound[]): number | undefined {
+  return entries.find(({ round }) => round.startsAt)?.round.startsAt
+}
+
 function mergePairings(
   entries: SectionRound[],
   sectionCount: number
@@ -41,7 +45,11 @@ function mergePairings(
     section.pairings.get(round.id)
   )
   const games = pairings.flatMap(p => p?.games ?? [])
-  const starts = pairings.flatMap(p => p?.startedAt ?? [])
+  const plannedAt = getPlannedStart(entries)
+  const delays = entries.flatMap(({ section, round }) => {
+    const startedAt = section.pairings.get(round.id)?.startedAt
+    return startedAt && round.startsAt ? [startedAt - round.startsAt] : []
+  })
   const isPlayed = entries.some(({ round }) => round.finishedAt)
   const isEverySectionPublished =
     entries.length === sectionCount && pairings.every(p => p?.isComplete)
@@ -49,7 +57,10 @@ function mergePairings(
   return {
     games,
     isComplete: games.length > 0 && (isPlayed || isEverySectionPublished),
-    startedAt: starts.length > 0 ? Math.min(...starts) : undefined,
+    startedAt:
+      plannedAt && delays.length > 0
+        ? plannedAt + Math.min(...delays)
+        : undefined,
   }
 }
 
@@ -67,7 +78,7 @@ function mergeSections(sections: ChessTournament[]): ChessTournament {
     pairings.set(first.round.id, mergePairings(entries, sections.length))
     return {
       ...first.round,
-      startsAt: entries.find(({ round }) => round.startsAt)?.round.startsAt,
+      startsAt: getPlannedStart(entries),
       finishedAt: Number.isFinite(finishedAt) ? finishedAt : undefined,
     }
   })

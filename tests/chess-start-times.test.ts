@@ -1,7 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { fetchPairings, resetState } from '../src/integrations/chess/api.ts'
 import { tournamentsToEvents } from '../src/integrations/chess/events.ts'
-import { detectStart } from '../src/integrations/chess/start-times.ts'
+import {
+  detectFinishedStart,
+  detectLiveStart,
+} from '../src/integrations/chess/start-times.ts'
+import { parseClock } from '../src/integrations/chess/time-control.ts'
 import type {
   ChessBoard,
   ChessPairings,
@@ -55,68 +59,95 @@ const finishedBoard: ChessBoard = {
   status: '0-1',
 }
 
+const withClock = (board: ChessBoard, clock?: number, suffix = '') => ({
+  ...board,
+  players: board.players?.map(p => ({
+    ...p,
+    name: `${p.name}${suffix}`,
+    clock,
+  })),
+})
+
 describe('detecting the real start of a round', () => {
-  const planned = makeRound('Round 3', at('13:45:00'))
+  const now = at('14:23:06')
 
   test('counts back from the clocks of games in progress', () => {
-    const start = detectStart(
-      makeTour(),
-      planned,
-      [liveBoard, finishedBoard],
-      at('14:23:06')
+    const other = withClock(finishedBoard, 5000, ' Jr')
+    expect(detectLiveStart(makeTour(), [liveBoard, other], now)).toBe(
+      at('14:15:37')
     )
-    expect(start).toBe(at('14:15:37'))
   })
 
   test('ignores a single board with wrong clocks', () => {
-    const broken = {
+    const rename = (suffix: string) => ({
       ...liveBoard,
-      players: liveBoard.players?.map(p => ({ ...p, clock: 0 })),
-    }
-    expect(
-      detectStart(
-        makeTour(),
-        planned,
-        [broken, liveBoard, liveBoard],
-        at('14:23:06')
-      )
-    ).toBe(at('14:15:37'))
+      players: liveBoard.players?.map(p => ({ ...p, name: p.name + suffix })),
+    })
+    const boards = [withClock(liveBoard, 0), rename(' 2'), rename(' 3')]
+    expect(detectLiveStart(makeTour(), boards, now)).toBe(at('14:15:37'))
   })
 
   test('counts back the longest game from the end of a finished round', () => {
-    const quickGame = {
-      ...finishedBoard,
-      players: finishedBoard.players?.map(p => ({ ...p, clock: 80000 })),
-    }
+    const quick = withClock(finishedBoard, 80000, ' Jr')
+    const forfeit = { id: 'f', status: '1-0' }
     const round = makeRound('Round 2', at('12:25:00'), at('13:16:24'))
 
     // 72 moves: 2 × 15 min + 72 × 10 sec - 118 sec left on the clocks
     expect(
-      detectStart(makeTour(), round, [quickGame, finishedBoard], at('14:00:00'))
+      detectFinishedStart(makeTour(), round, [quick, finishedBoard, forfeit])
     ).toBe(at('12:36:22'))
+
+    // The game without clocks may have been the longest one
+    const unknown = withClock(finishedBoard, undefined)
+    expect(
+      detectFinishedStart(makeTour(), round, [quick, unknown])
+    ).toBeUndefined()
+    expect(detectFinishedStart(makeTour(), round, [])).toBeUndefined()
   })
 
   test('returns nothing without usable clocks', () => {
-    const noClock = { ...liveBoard, players: [{ name: 'A' }, { name: 'B' }] }
     const notStarted = {
       ...liveBoard,
       fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
     }
-    const now = at('14:23:06')
+    const detect = (boards: ChessBoard[], tc?: string) =>
+      detectLiveStart(makeTour(tc), boards, now)
 
-    expect(detectStart(makeTour(), planned, [], now)).toBeUndefined()
-    expect(detectStart(makeTour(), planned, [noClock], now)).toBeUndefined()
-    expect(detectStart(makeTour(), planned, [notStarted], now)).toBeUndefined()
+    expect(detect([])).toBeUndefined()
+    expect(detect([{ id: 'x' }])).toBeUndefined()
+    expect(detect([withClock(liveBoard)])).toBeUndefined()
+    expect(detect([notStarted])).toBeUndefined()
+    // More time left than the time control allows
+    expect(detect([liveBoard], '3 min + 2 sec')).toBeUndefined()
+    expect(detect([liveBoard], 'Rapid 15+10, Blitz 3+2')).toBeUndefined()
+  })
+
+  test('does not mistake a later game of a match for the start', () => {
+    const secondGame = { ...liveBoard, players: finishedBoard.players }
     expect(
-      detectStart(makeTour(undefined), planned, [{ id: 'x' }], now)
+      detectLiveStart(makeTour(), [finishedBoard, secondGame], now)
     ).toBeUndefined()
+  })
+
+  test('reads increments followed by other text', () => {
+    const expected = { minutes: 15, increment: 10 }
+    expect(parseClock('15+10 per move')).toEqual(expected)
+    expect(parseClock('15 + 10 rapid')).toEqual(expected)
+    expect(parseClock('Rapid 15+10 (Swiss)')).toEqual(expected)
+    expect(parseClock('15+10, armageddon')).toEqual(expected)
+    expect(parseClock('90 min + 30 min + 30 sec')).toEqual({
+      minutes: 120,
+      increment: 30,
+    })
+    expect(parseClock('90 min + 30 min')).toEqual({
+      minutes: 120,
+      increment: 0,
+    })
   })
 
   test('leaves classical events alone', () => {
     const tour = makeTour('90 min + 30 sec / move')
-    expect(
-      detectStart(tour, planned, [liveBoard], at('14:23:06'))
-    ).toBeUndefined()
+    expect(detectLiveStart(tour, [liveBoard], now)).toBeUndefined()
   })
 })
 
@@ -173,6 +204,34 @@ describe('late rounds in the calendar', () => {
     expect(starts(makeTournament())[2]).toBe('14:10')
   })
 
+  test('ignores a previous round that ended implausibly late', () => {
+    const startsAfter = (first: ChessRound, second: ChessRound) =>
+      starts({
+        ...makeTournament(),
+        rounds: [first, second],
+        pairings: new Map([
+          [first.name, pairings()],
+          [second.name, pairings()],
+        ]),
+      })
+    const second = makeRound('B', at('11:00:00'), at('11:50:00'))
+
+    // Marked as finished the next day, or after the second round had ended
+    for (const end of [at('09:00:00') + 24 * 60 * MINUTE, at('13:00:00')]) {
+      expect(startsAfter(makeRound('A', at('10:00:00'), end), second)).toEqual([
+        '10:00',
+        '11:00',
+      ])
+    }
+    // Played in parallel
+    expect(
+      startsAfter(
+        makeRound('A', at('12:00:00'), at('12:50:00')),
+        makeRound('B', at('12:00:00'))
+      )
+    ).toEqual(['12:00', '12:00'])
+  })
+
   test('mentions the delay and keeps the length of the game', () => {
     const event = tournamentsToEvents([makeTournament(at('14:15:38'))], {
       groupBy: 'game',
@@ -201,13 +260,15 @@ describe('refreshing live rounds', () => {
   const originalFetch = globalThis.fetch
   const originalNow = Date.now
   let requests: number
+  let boards: ChessBoard[]
 
   beforeEach(() => {
     resetState()
     requests = 0
+    boards = [liveBoard]
     globalThis.fetch = (async () => {
       requests++
-      return Response.json({ games: [liveBoard] })
+      return Response.json({ games: boards })
     }) as unknown as typeof fetch
   })
   afterEach(() => {
@@ -227,5 +288,49 @@ describe('refreshing live rounds', () => {
     Date.now = () => originalNow() + 6 * MINUTE
     await fetchPairings(makeTour(), round)
     expect(requests).toBe(2)
+  })
+  test('keeps the start and fetches the last results after the round', async () => {
+    const now = Date.now()
+    const live = { ...makeRound('Live', now), id: crypto.randomUUID() }
+    const { startedAt } = await fetchPairings(makeTour(), live)
+    expect(startedAt).toBeDefined()
+
+    // All games are done, but Lichess has not closed the round yet
+    Date.now = () => originalNow() + 6 * MINUTE
+    boards = [{ ...liveBoard, status: '1-0' }]
+    expect((await fetchPairings(makeTour(), live)).startedAt).toBe(startedAt)
+
+    // Closed before the last result arrived
+    const finished = { ...live, finishedAt: now + 7 * MINUTE }
+    boards = [liveBoard]
+    Date.now = () => originalNow() + 12 * MINUTE
+    await fetchPairings(makeTour(), finished)
+    boards = [{ ...liveBoard, status: '1-0' }]
+    Date.now = () => originalNow() + 18 * MINUTE
+    const { games } = await fetchPairings(makeTour(), finished)
+    expect(games[0]?.status).toBe('1-0')
+  })
+
+  test('pauses after a network error and uses the previous content', async () => {
+    const rounds = ['A', 'B'].map(name => ({
+      ...makeRound(name, Date.now()),
+      id: crypto.randomUUID(),
+    })) as [ChessRound, ChessRound]
+    for (const round of rounds) await fetchPairings(makeTour(), round)
+
+    requests = 0
+    globalThis.fetch = (async () => {
+      requests++
+      // The connection is lost while reading the body
+      return new Response(
+        new ReadableStream({ start: c => c.error(new Error('lost')) })
+      )
+    }) as unknown as typeof fetch
+    Date.now = () => originalNow() + 6 * MINUTE
+
+    for (const round of rounds) {
+      expect((await fetchPairings(makeTour(), round)).games).toHaveLength(1)
+    }
+    expect(requests).toBe(1)
   })
 })

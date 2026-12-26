@@ -20,6 +20,9 @@ const MAX_DELAY = 3 * 60 * MINUTE
 /** Delays are rounded down to this, so refreshes do not move events around */
 const DELAY_STEP = 5 * MINUTE
 
+/** Boards differ in when they add the first increment */
+const CLOCK_TOLERANCE = MINUTE
+
 /** Classical rounds keep to the schedule, but their broadcasts run behind it. */
 function canRunLate(tour: ChessTour): boolean {
   return !getTimeControls(tour).includes('classical')
@@ -31,38 +34,56 @@ function countMoves(fen: string): number {
   return (Number(moveNumber) - 1) * 2 + (side === 'b' ? 1 : 0)
 }
 
-/** Time used by both players according to their clocks, in milliseconds */
+function hasMoves({ fen }: ChessBoard): boolean {
+  return fen !== undefined && countMoves(fen) >= 2
+}
+
+/**
+ * Time used by both players according to their clocks, in milliseconds.
+ * Missing when the clocks do not fit the time control.
+ */
 function getTimeUsed(tour: ChessTour, board: ChessBoard): number | undefined {
   const clock = parseClock(tour.info?.tc ?? '')
   const clocks = board.players?.map(player => player.clock)
   if (!clock || !board.fen || clocks?.length !== 2) return undefined
 
   const [white, black] = clocks
-  const moves = countMoves(board.fen)
-  if (white === undefined || black === undefined || !(moves >= 2)) {
+  if (white === undefined || black === undefined || !hasMoves(board)) {
     return undefined
   }
 
   // Lichess reports the remaining time in hundredths of a second
   const remaining = (white + black) * 10
-  const available = 2 * clock.minutes * MINUTE + moves * clock.increment * 1000
-  return Math.max(available - remaining, 0)
+  const increments = countMoves(board.fen) * clock.increment * 1000
+  const used = 2 * clock.minutes * MINUTE + increments - remaining
+  return used < -CLOCK_TOLERANCE ? undefined : Math.max(used, 0)
+}
+
+/** Clocks only tell the start when all boards started together */
+function canUseClocks(tour: ChessTour, boards: ChessBoard[]): boolean {
+  // "Blitz 3+2, Rapid 15+10" does not say which clock the round uses
+  if (!canRunLate(tour) || getTimeControls(tour).length !== 1) return false
+
+  // Knockout matches can have several games, one after the other, in a round
+  const players = boards
+    .filter(hasMoves)
+    .flatMap(board => board.players ?? [])
+    .flatMap(({ fideId, name }) => fideId ?? name ?? [])
+  return new Set(players).size === players.length
 }
 
 /**
  * Lichess only publishes the planned start. All games of a round start
- * together, so the clocks tell when that was: count back from now for games in
- * progress, or from the end of the round for the longest game.
+ * together, so count back from now by the time used in the ongoing games.
  */
-export function detectStart(
+export function detectLiveStart(
   tour: ChessTour,
-  round: ChessRound,
   boards: ChessBoard[],
   fetchedAt: number
 ): number | undefined {
-  if (!canRunLate(tour)) return undefined
+  if (!canUseClocks(tour, boards)) return undefined
 
-  const liveStarts = boards
+  const starts = boards
     .filter(board => board.status === '*' && board.thinkTime !== undefined)
     .flatMap(board => {
       const used = getTimeUsed(tour, board)
@@ -70,16 +91,24 @@ export function detectStart(
       return [fetchedAt - (board.thinkTime ?? 0) * 1000 - used]
     })
     .sort((a, b) => a - b)
-  if (liveStarts.length > 0) {
-    return liveStarts[Math.floor(liveStarts.length / 2)]
-  }
+  return starts[Math.floor(starts.length / 2)]
+}
 
-  if (!round.finishedAt || boards.some(board => board.status === '*')) {
-    return undefined
-  }
-  const durations = boards.flatMap(board => getTimeUsed(tour, board) ?? [])
-  if (durations.length === 0) return undefined
-  return round.finishedAt - Math.max(...durations)
+/** Count back from the end of a finished round by its longest game. */
+export function detectFinishedStart(
+  tour: ChessTour,
+  round: ChessRound,
+  boards: ChessBoard[]
+): number | undefined {
+  if (!round.finishedAt || !canUseClocks(tour, boards)) return undefined
+  if (boards.some(board => board.status === '*')) return undefined
+
+  // Any game without clocks could be the longest one
+  const durations = boards
+    .filter(hasMoves)
+    .map(board => getTimeUsed(tour, board) ?? NaN)
+  const longest = Math.max(...durations)
+  return Number.isFinite(longest) ? round.finishedAt - longest : undefined
 }
 
 /**
@@ -112,9 +141,16 @@ export function adjustStartTimes(tournament: ChessTournament): ChessTournament {
     if (detected && Math.abs(detected - plannedAt) <= MAX_DELAY) {
       start = detected
     } else if (previous && isSameSession) {
+      const isPlausible = (time: number) =>
+        time - plannedAt <= MAX_DELAY && time < (finishedAt ?? Infinity)
+      // Rounds planned for the same time are played in parallel
+      const afterPrevious =
+        previous.plannedAt < plannedAt
+          ? (previous.finishedAt ?? 0) + ROUND_BREAK
+          : 0
       start = Math.max(
-        plannedAt + previous.delay,
-        (previous.finishedAt ?? 0) + ROUND_BREAK
+        ...[plannedAt + previous.delay, afterPrevious].filter(isPlausible),
+        plannedAt
       )
     }
 

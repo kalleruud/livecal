@@ -1,5 +1,5 @@
 import request, { type RequestOptions } from '../../server/cache.ts'
-import { detectStart } from './start-times.ts'
+import { detectFinishedStart, detectLiveStart } from './start-times.ts'
 import type {
   ChessPairings,
   ChessPlayer,
@@ -18,12 +18,17 @@ const MIN_TIER = 4
 
 const REQUEST_SPACING_MS = 300
 const REQUEST_TIMEOUT_MS = 15_000
-const RATE_LIMIT_PAUSE_MS = 60_000
+/** After a rate limit or an unreachable server */
+const PAUSE_MS = 60_000
 
 /** Schedules, pairings and clocks change during play */
 const LIVE_MAX_AGE_MS = 5 * 60 * 1000
 /** Rounds starting this soon may already have pairings */
-const LIVE_WINDOW_MS = 2 * 60 * 60 * 1000
+const PAIRING_WINDOW_MS = 2 * 60 * 60 * 1000
+/** Results can arrive after the round is marked as finished */
+const RESULTS_WINDOW_MS = 2 * 60 * 60 * 1000
+/** Some rounds are never marked as finished */
+const MAX_ROUND_MS = 12 * 60 * 60 * 1000
 
 let queue: Promise<unknown> = Promise.resolve()
 let lastRequestAt = 0
@@ -32,17 +37,21 @@ let pausedUntil = 0
 /** Results of finished rounds rarely change, so they outlive the disk cache. */
 const finishedRounds = new Map<string, ChessPairings>()
 
-/** Forget the rate limit pause and finished rounds. Used by tests. */
+/** Starts found during play, which are the most reliable ones */
+const liveStarts = new Map<string, number>()
+
+/** Forget the request pause and known rounds. Used by tests. */
 export function resetState(): void {
   lastRequestAt = 0
   pausedUntil = 0
   finishedRounds.clear()
+  liveStarts.clear()
 }
 
 /** Fetch with the spacing, identification and back-off that Lichess asks for. */
 async function politeFetch(url: string): Promise<Response> {
   if (Date.now() < pausedUntil) {
-    throw new Error('Lichess rate limit reached, try again in a minute')
+    throw new Error('Lichess is busy or unreachable, try again in a minute')
   }
 
   const wait = lastRequestAt + REQUEST_SPACING_MS - Date.now()
@@ -56,8 +65,13 @@ async function politeFetch(url: string): Promise<Response> {
       },
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     })
-    if (response.status === 429) pausedUntil = Date.now() + RATE_LIMIT_PAUSE_MS
-    return response
+    if (response.status === 429) pausedUntil = Date.now() + PAUSE_MS
+    // Read the body here, so that a connection lost halfway counts as a failure
+    const { status, statusText } = response
+    return new Response(await response.text(), { status, statusText })
+  } catch (error) {
+    pausedUntil = Date.now() + PAUSE_MS
+    throw error
   } finally {
     lastRequestAt = Date.now()
   }
@@ -95,8 +109,10 @@ export async function fetchTournaments(): Promise<ChessTourWithRounds[]> {
   })
 
   const activeRounds = new Set(all.flatMap(t => t.rounds.map(r => r.id)))
-  for (const id of finishedRounds.keys()) {
-    if (!activeRounds.has(id)) finishedRounds.delete(id)
+  for (const known of [finishedRounds, liveStarts]) {
+    for (const id of known.keys()) {
+      if (!activeRounds.has(id)) known.delete(id)
+    }
   }
 
   return all.filter(({ tour }) => (tour.tier ?? 0) >= MIN_TIER)
@@ -114,6 +130,14 @@ async function fetchWithTimestamp(url: string): Promise<Response> {
   return Response.json({ fetchedAt: Date.now(), body: await response.json() })
 }
 
+/** Whether pairings, clocks or results may still change */
+function isLive({ startsAt, finishedAt }: ChessRound): boolean {
+  const now = Date.now()
+  if (finishedAt) return now - finishedAt < RESULTS_WINDOW_MS
+  if (!startsAt) return true
+  return startsAt - now <= PAIRING_WINDOW_MS && now - startsAt < MAX_ROUND_MS
+}
+
 /** Has no games until the pairings are published. */
 export async function fetchPairings(
   tour: ChessTour,
@@ -122,14 +146,12 @@ export async function fetchPairings(
   const known = finishedRounds.get(round.id)
   if (known) return known
 
-  const isLive =
-    !round.finishedAt && (round.startsAt ?? 0) <= Date.now() + LIVE_WINDOW_MS
   const { fetchedAt, body } = await requestInTurn<{
     fetchedAt: number
     body: ChessRoundResponse
   }>(`/api/broadcast/-/-/${round.id}`, {
     fetcher: fetchWithTimestamp,
-    maxAge: isLive ? LIVE_MAX_AGE_MS : undefined,
+    maxAge: isLive(round) ? LIVE_MAX_AGE_MS : undefined,
   })
   const boards = body.games ?? []
   const isNamed = (player: { name?: string | null }) => Boolean(player.name)
@@ -150,14 +172,18 @@ export async function fetchPairings(
   const isEveryBoardNamed = boards.every(
     ({ players }) => players?.length && players.every(isNamed)
   )
+
+  const liveStart = detectLiveStart(tour, boards, fetchedAt)
+  if (liveStart) liveStarts.set(round.id, liveStart)
+
   const pairings = {
     games,
-    startedAt: detectStart(tour, round, boards, fetchedAt),
+    startedAt:
+      liveStarts.get(round.id) ?? detectFinishedStart(tour, round, boards),
     isComplete:
       games.length > 0 && (Boolean(round.finishedAt) || isEveryBoardNamed),
   }
 
-  // Results can arrive after the round is marked as finished
   const hasAllResults =
     games.length > 0 && games.every(({ status }) => status && status !== '*')
   if (round.finishedAt && hasAllResults) finishedRounds.set(round.id, pairings)

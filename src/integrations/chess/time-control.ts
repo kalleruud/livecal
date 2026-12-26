@@ -40,6 +40,7 @@ export function parseClock(
   const increment =
     text.match(/(?:\+|with)\s*(\d+)\s*(?:se[ck]|s\b|["”″])/i)?.[1] ??
     text.match(/\+\s*(\d+)\s*$/)?.[1] ??
+    text.match(/\+\s*(\d+)\b(?!\s*(?:min|m\b|['’′](?!['’′])))/i)?.[1] ??
     0
 
   return { minutes: Number(base) + extraPeriods, increment: Number(increment) }

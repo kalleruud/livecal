@@ -39,4 +39,4 @@ Caches are refreshed by the scheduler on a CRON schedule. Manual invalidation ca
 - `maxAge` - Refetches after this many milliseconds, without waiting for the scheduled refresh.
 - `parse` - Converts the response text to data. Defaults to `JSON.parse`. A response that fails to parse is not cached.
 
-If a refetch fails, the previous content is used when it is still available.
+If a refetch fails with a network error or an error status, the previous content is used when it is still available.

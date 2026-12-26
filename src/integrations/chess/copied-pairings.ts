@@ -32,7 +32,6 @@ export function dropCopiedPairings(
 
     if (
       current &&
-      !round.finishedAt &&
       keys.length > 1 &&
       isUnplayed(current) &&
       keys.every(key => previousKeys.has(key))

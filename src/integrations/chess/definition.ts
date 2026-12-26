@@ -64,7 +64,9 @@ export default createIntegration<ChessTournament[], ChessParams>(
     id: 'chess',
     name: 'Chess',
     description:
-      'Nationality and player filters add together: an event is included when either matches. Players appear once Lichess publishes them, and the first load can take up to a minute.',
+      'An event is included when a nationality or a player matches. Players appear once Lichess publishes them.',
+    tagline: 'Tournament rounds and games',
+    color: '#ffb92e',
 
     calendar: {
       prodId: '-//Livecal//Chess//EN',
@@ -78,8 +80,7 @@ export default createIntegration<ChessTournament[], ChessParams>(
         type: 'select',
         label: 'One event per',
         default: 'round',
-        description:
-          'Per game needs published pairings. Until then, the round is shown.',
+        description: 'Games replace the round once pairings are published.',
         options: [
           { value: 'round', label: 'Round' },
           { value: 'game', label: 'Game' },
@@ -89,14 +90,15 @@ export default createIntegration<ChessTournament[], ChessParams>(
         type: 'dynamic-select',
         label: 'Time control',
         multiple: true,
-        placeholder: 'Search time controls...',
+        placeholder: 'Search time controls',
+        options: TIME_CONTROLS,
         fetchOptions: async () => TIME_CONTROLS,
       },
       nationalities: {
         type: 'dynamic-select',
         label: 'Nationality',
         multiple: true,
-        placeholder: 'Search countries...',
+        placeholder: 'Search countries',
         fetchOptions: async () =>
           Object.entries(FEDERATIONS)
             .map(([value, label]) => ({ value, label }))
@@ -106,7 +108,7 @@ export default createIntegration<ChessTournament[], ChessParams>(
         type: 'dynamic-select',
         label: 'Players',
         multiple: true,
-        placeholder: 'Search players...',
+        placeholder: 'Search players',
         fetchOptions: fetchPlayerOptions,
       },
     },

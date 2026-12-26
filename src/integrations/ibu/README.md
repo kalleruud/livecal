@@ -361,7 +361,7 @@ export class IBUIntegration implements IntegrationService {
 
   validateParams(params: QueryParams): string | null {
     if (params.includeEvents === false && params.includeComps === false) {
-      return 'At least one of includeEvents or includeComps must be true'
+      return 'Turn on races or World Cup stops'
     }
     if (params.gender && !['M', 'W'].includes(params.gender as string)) {
       return "Gender must be 'M' or 'W'"

@@ -121,7 +121,7 @@ describe('Tomorrowland Integration - Options Endpoint', () => {
 
   test('describes how artist and stage filters combine', () => {
     expect(tomorrowlandIntegration.description).toBe(
-      'Selecting both artists and stages includes only performances matching at least one selected artist and at least one selected stage.'
+      'With both artists and stages selected, a set must match one of each.'
     )
   })
 

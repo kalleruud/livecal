@@ -3,6 +3,11 @@ import { fetchCompetitions, fetchEvents, fetchResults } from './api.ts'
 import { toIcsEvents, WORLD_CUP_LEVEL } from './events.ts'
 import type { IBUData, IBUQueryParams } from './types.ts'
 
+interface LoadedData extends IBUData {
+  /** False when a shown season or its races could not be loaded */
+  isComplete: boolean
+}
+
 /** Calculate available seasons (current and previous) */
 function getAvailableSeasons(): string[] {
   const now = new Date()
@@ -22,10 +27,12 @@ function withPreviousSeason(season: string): string[] {
   return [`${previousStartYear}${season.slice(0, 2)}`, season]
 }
 
-export default createIntegration<IBUData, IBUQueryParams>(
+export default createIntegration<LoadedData, IBUQueryParams>(
   {
     id: 'ibu',
     name: 'IBU Biathlon World Cup',
+    tagline: 'Races, start lists and results',
+    color: '#7cc4f5',
 
     calendar: {
       prodId: '-//Livecal//IBU Biathlon World Cup//EN',
@@ -35,12 +42,6 @@ export default createIntegration<IBUData, IBUQueryParams>(
     endpoint: 'wc.ics',
 
     params: {
-      season: {
-        type: 'text',
-        label: 'Season',
-        placeholder: 'e.g. 2526',
-        description: 'Biathlon season (YXYY format)',
-      },
       gender: {
         type: 'select',
         label: 'Gender',
@@ -56,28 +57,50 @@ export default createIntegration<IBUData, IBUQueryParams>(
           return null
         },
       },
-      includeEvents: {
-        type: 'checkbox',
-        label: 'Include Events',
-        default: false,
-      },
       includeComps: {
         type: 'checkbox',
-        label: 'Include Competitions',
+        label: 'Races',
+        description: 'Each race, with start list and results',
         default: true,
+      },
+      includeEvents: {
+        type: 'checkbox',
+        label: 'World Cup stops',
+        description: 'An all-day event for each venue',
+        default: false,
+      },
+      season: {
+        type: 'text',
+        label: 'Season',
+        placeholder: 'e.g. 2627',
+        description: 'Leave empty for this season and the last.',
       },
     },
 
+    isComplete: data => data.isComplete,
+
     fetchData: async params => {
+      const shownSeasons = params.season
+        ? [params.season]
+        : getAvailableSeasons()
       const seasons = params.season
         ? withPreviousSeason(params.season)
-        : getAvailableSeasons()
-      const events = (await fetchEvents(seasons)).filter(
-        event => event.Level === WORLD_CUP_LEVEL
-      )
+        : shownSeasons
+      const eventsBySeason = await fetchEvents(seasons)
+      const events = seasons
+        .flatMap(id => eventsBySeason.get(id) ?? [])
+        .filter(event => event.Level === WORLD_CUP_LEVEL)
       const competitions = await fetchCompetitions(events, params.gender)
       const results = await fetchResults(competitions)
-      return { events, competitions, results }
+
+      const isComplete = shownSeasons.every(id => {
+        const shownEvents = eventsBySeason.get(id)
+        if (!params.includeComps) return shownEvents !== undefined
+        return shownEvents
+          ?.filter(event => event.Level === WORLD_CUP_LEVEL)
+          .every(event => competitions.has(event.EventId))
+      })
+      return { events, competitions, results, isComplete }
     },
 
     toEvents: toIcsEvents,
@@ -86,7 +109,7 @@ export default createIntegration<IBUData, IBUQueryParams>(
     // Custom validation
     validate: params => {
       if (!params.includeEvents && !params.includeComps) {
-        return 'At least one of includeEvents or includeComps must be true'
+        return 'Turn on races or World Cup stops'
       }
       return null
     },

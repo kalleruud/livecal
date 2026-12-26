@@ -24,7 +24,9 @@ export default createIntegration<TomorrowlandData, TomorrowlandParams>({
   id: 'tomorrowland',
   name: 'Tomorrowland',
   description:
-    'Selecting both artists and stages includes only performances matching at least one selected artist and at least one selected stage.',
+    'With both artists and stages selected, a set must match one of each.',
+  tagline: 'Sets by artist and stage',
+  color: '#f08ccb',
 
   calendar: {
     prodId: '-//Livecal//Tomorrowland//EN',
@@ -48,12 +50,12 @@ export default createIntegration<TomorrowlandData, TomorrowlandParams>({
       type: 'dynamic-select',
       label: 'Artists',
       multiple: true,
-      placeholder: 'Search and select artists...',
-      description: 'Filter by artist names',
+      placeholder: 'Search artists',
       dependsOn: ['weekend'],
       fetchOptions: async params => {
         if (!params.weekend) return []
         const performances = await fetchPerformances(params.weekend as Weekend)
+        if (performances.length === 0) throw new Error('No line-up loaded')
         const names = new Set<string>()
         for (const perf of performances) {
           for (const artist of perf.artists) {
@@ -74,11 +76,11 @@ export default createIntegration<TomorrowlandData, TomorrowlandParams>({
       type: 'dynamic-select',
       label: 'Stages',
       multiple: true,
-      placeholder: 'Search and select stages...',
-      description: 'Filter by stage names',
+      placeholder: 'Search stages',
       dependsOn: ['weekend'],
       fetchOptions: async () => {
         const stages = await fetchStages()
+        if (stages.length === 0) throw new Error('No stages loaded')
         return stages
           .map(s => ({ value: s.name, label: s.name }))
           .sort((a, b) =>
@@ -90,6 +92,8 @@ export default createIntegration<TomorrowlandData, TomorrowlandParams>({
       },
     },
   },
+
+  isComplete: ({ performances }) => performances.length > 0,
 
   fetchData: async params => ({
     performances: await fetchPerformances(params.weekend),

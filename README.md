@@ -15,6 +15,8 @@ A minimal server that converts external APIs into webcal/ICS calendar subscripti
 - Disk caching with configurable CRON-based refresh
 - Integration-specific query parameters for customization
 - Webcal subscriptions with copyable HTTP(S) calendar URLs
+- Preview of the real upcoming events before you subscribe
+- Installable app (PWA) that opens offline, with system, light and dark themes
 - Emoji prefixes for event types
 - Completed events marked with ✅
 
@@ -39,6 +41,8 @@ livecal/
 │   │
 │   ├── server/                     # Server core functionality
 │   │   ├── router.ts               # Route definitions and request handling
+│   │   ├── app.ts                  # Home page, manifest and service worker
+│   │   ├── static.ts               # Static files and their cache headers
 │   │   ├── cache.ts                # Disk caching logic
 │   │   └── scheduler.ts            # CRON scheduler for cache updates
 │   │
@@ -48,7 +52,8 @@ livecal/
 │   │   ├── framework/              # Declarative integration framework
 │   │   │   ├── types.ts            # CalendarIntegration type
 │   │   │   ├── params.ts           # ParamSchema types & validation
-│   │   │   ├── handlers.ts         # Route handlers (calendar, options)
+│   │   │   ├── handlers.ts         # Route handlers (calendar, preview, options)
+│   │   │   ├── preview.ts          # Picks the next events for the web UI
 │   │   │   ├── register.ts         # createIntegration() factory
 │   │   │   └── index.ts            # Public exports
 │   │   │
@@ -81,16 +86,23 @@ livecal/
 │   │       ├── events.ts           # Transform data to ICS events
 │   │       └── calendar.ts         # Legacy calendar builder (for tests)
 │   │
-│   └── static/                     # Static files (homepage, etc.)
+│   └── static/                     # Frontend: plain ES modules, styles, icons, fonts
+│
+├── design/                         # Full-size icon master
 │
 └── tests/
+    ├── app-shell.test.ts           # Home page, manifest and static file tests
     ├── cache.test.ts               # Cache request option tests
     ├── chess-calendar.test.ts      # Chess calendar output tests
     ├── chess-start-times.test.ts   # Chess late round tests
     ├── ibu-calendar.test.ts        # IBU calendar output tests
     ├── ibu-duration.test.ts        # IBU race end tests
+    ├── preview.test.ts             # Event preview tests
+    ├── service-worker.test.ts      # Offline behaviour tests
+    ├── source-failures.test.ts     # Preview during source outages
     ├── tomorrowland-calendar.test.ts # Tomorrowland calendar output tests
-    └── tomorrowland-options.test.ts  # Tomorrowland options endpoint tests
+    ├── tomorrowland-options.test.ts  # Tomorrowland options endpoint tests
+    └── web-ui.test.ts              # Filter, schedule and picker logic tests
 ```
 
 ## Declarative Integration Framework
@@ -122,7 +134,9 @@ export default createIntegration<MyItem[], MyParams>({
   // Identity
   id: 'myservice',
   name: 'My Service',
-  description: 'Choose filters to customize this calendar.',
+  description: 'Choose filters to customize this calendar.', // Optional help below the filters
+  tagline: 'A few words about the content', // Optional, shown under the name
+  color: '#8fd3b6', // Optional paper colour. Text on it is dark navy.
 
   // Calendar metadata
   calendar: {
@@ -130,7 +144,7 @@ export default createIntegration<MyItem[], MyParams>({
     name: 'My Service Calendar', // Can also be a function: (params) => `Calendar ${params.filter}`
   },
 
-  // Endpoint: creates /api/myservice/calendar.ics
+  // Endpoint: creates /api/myservice/calendar.ics, plus /api/myservice/preview
   endpoint: 'calendar.ics',
 
   // Parameter schema - defines validation, parsing, and UI metadata
@@ -193,12 +207,12 @@ export const integrations = [
 
 ### Parameter Types
 
-| Type             | Description            | Options                                          |
-| ---------------- | ---------------------- | ------------------------------------------------ |
-| `text`           | Text input             | `required`, `default`, `placeholder`, `validate` |
-| `select`         | Single-select dropdown | `required`, `default`, `options`, `validate`     |
-| `checkbox`       | Boolean toggle         | `default`                                        |
-| `dynamic-select` | Async multi-select     | `multiple`, `dependsOn`, `fetchOptions`          |
+| Type             | Description            | Options                                            |
+| ---------------- | ---------------------- | -------------------------------------------------- |
+| `text`           | Text input             | `required`, `default`, `placeholder`, `validate`   |
+| `select`         | Single-select dropdown | `required`, `default`, `options`, `validate`       |
+| `checkbox`       | Boolean toggle         | `default`                                          |
+| `dynamic-select` | Async multi-select     | `multiple`, `dependsOn`, `fetchOptions`, `options` |
 
 ### Framework Benefits
 

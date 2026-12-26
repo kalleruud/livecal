@@ -2,822 +2,103 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Livecal</title>
-    <style>
-      body {
-        font-family: system-ui, sans-serif;
-        max-width: 600px;
-        margin: 2rem auto;
-        padding: 0 1rem;
-        line-height: 1.6;
-        background: #121212;
-        color: #e0e0e0;
+    <meta
+      name="description"
+      content="Live sport and festival calendars for your calendar app." />
+    <meta name="theme-color" content="#ffffff" />
+    <meta name="apple-mobile-web-app-title" content="Livecal" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link
+      rel="icon"
+      type="image/png"
+      sizes="32x32"
+      href="/static/app-icons/favicon-32.png" />
+    <link
+      rel="icon"
+      type="image/png"
+      sizes="96x96"
+      href="/static/app-icons/favicon-96.png" />
+    <link rel="apple-touch-icon" href="/static/app-icons/apple-touch-180.png" />
+    <link
+      rel="preload"
+      as="font"
+      type="font/woff2"
+      href="/static/fonts/hepta-slab.woff2"
+      crossorigin />
+    <link
+      rel="preload"
+      as="font"
+      type="font/woff2"
+      href="/static/fonts/schibsted-grotesk.woff2"
+      crossorigin />
+    <script>
+      // Runs before first paint, so a saved theme never flashes
+      try {
+        const theme = JSON.parse(localStorage.getItem('livecal:theme'))
+        if (theme === 'light' || theme === 'dark') {
+          document.documentElement.dataset.theme = theme
+        }
+      } catch {
+        // Fall back to the system theme
       }
-      h1 {
-        margin-bottom: 0.5rem;
-      }
-      p {
-        color: #888;
-        margin-top: 0;
-      }
-      ul {
-        list-style: none;
-        padding: 0;
-      }
-      li {
-        padding: 0.75rem;
-        border: 1px solid #333;
-        border-radius: 4px;
-        margin-bottom: 0.5rem;
-      }
-      .endpoint-header {
-        display: flex;
-        align-items: center;
-        gap: 1rem;
-        margin-bottom: 0.75rem;
-        min-width: 0;
-      }
-      .url-view {
-        background: #1e1e1e;
-        border-radius: 4px;
-        display: flex;
-        flex: 1;
-        min-width: 0;
-      }
-      code {
-        flex: 1;
-        font-size: 0.9rem;
-        min-width: 0;
-        overflow-x: auto;
-        overflow-y: hidden;
-        padding: 0.25rem 0.5rem;
-        white-space: nowrap;
-      }
-      .copy-link {
-        align-self: stretch;
-        background: transparent;
-        border: 0;
-        border-left: 1px solid #333;
-        color: #66b3ff;
-        cursor: pointer;
-        flex-shrink: 0;
-        font: inherit;
-        padding: 0.25rem 0.5rem;
-      }
-      .copy-link:hover,
-      .copy-link:focus-visible {
-        background: #66b3ff;
-        color: #121212;
-        outline: none;
-      }
-      a {
-        color: #66b3ff;
-        text-decoration: none;
-        padding: 0.25rem 0.5rem;
-        border: 1px solid currentColor;
-        border-radius: 4px;
-      }
-      .subscribe-link {
-        flex-shrink: 0;
-      }
-      .endpoint-description {
-        font-size: 0.8rem;
-        line-height: 1.4;
-        margin: -0.25rem 0 0.75rem;
-      }
-      a:hover {
-        background: #66b3ff;
-        color: #121212;
-      }
-      .params {
-        display: grid;
-        grid-template-columns: repeat(2, 1fr);
-        gap: 0.5rem;
-        font-size: 0.85rem;
-      }
-      .param {
-        display: flex;
-        align-items: center;
-        gap: 0.5rem;
-        min-width: 0;
-      }
-      .param label {
-        color: #888;
-        flex-shrink: 0;
-      }
-      select,
-      input[type='text']:not(.multi-select-input) {
-        background: #1e1e1e;
-        border: 1px solid #333;
-        border-radius: 4px;
-        color: #e0e0e0;
-        padding: 0.25rem 0.5rem;
-        font-size: 0.85rem;
-      }
-      input[type='checkbox'] {
-        accent-color: #66b3ff;
-      }
-      .multi-select-container {
-        display: flex;
-        flex-direction: column;
-        gap: 0.25rem;
-        flex: 1;
-        min-width: 0;
-        max-width: 100%;
-        position: relative;
-      }
-      .multi-select-chips {
-        display: flex;
-        gap: 0.25rem;
-        box-sizing: border-box;
-        height: 2.5rem;
-        align-items: center;
-        background: #1e1e1e;
-        border: 1px solid #333;
-        border-radius: 4px;
-        min-width: 0;
-        max-width: 100%;
-        overflow: hidden;
-        padding: 0.25rem;
-      }
-      .multi-select-chips.focused {
-        border-color: #66b3ff;
-      }
-      .multi-select-selected {
-        display: flex;
-        flex: 1;
-        align-items: center;
-        gap: 0.25rem;
-        height: 100%;
-        min-width: 0;
-        overflow-x: scroll;
-        overflow-y: hidden;
-      }
-      .chip {
-        background: #66b3ff;
-        color: #121212;
-        padding: 0.25rem 0.5rem;
-        border-radius: 3px;
-        display: flex;
-        flex: none;
-        align-items: center;
-        justify-content: flex-start;
-        gap: 0.5rem;
-        font-size: 0.75rem;
-        cursor: pointer;
-        min-width: 0;
-        width: fit-content;
-        max-width: 100%;
-      }
-      .chip-label {
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-      }
-      .chip-close {
-        font-weight: bold;
-        opacity: 0.7;
-        pointer-events: none;
-      }
-      .chip:hover .chip-close {
-        opacity: 1;
-      }
-      .multi-select-placeholder {
-        color: #888;
-        font-size: 0.75rem;
-        overflow: hidden;
-        padding: 0.25rem 0.5rem;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-      }
-      .multi-select-input {
-        background: #1e1e1e;
-        border: none;
-        border-bottom: 1px solid #333;
-        color: #e0e0e0;
-        font-size: 0.85rem;
-        outline: none;
-        padding: 0.5rem;
-        width: 100%;
-        box-sizing: border-box;
-      }
-      .multi-select-add {
-        align-items: center;
-        align-self: stretch;
-        background: transparent;
-        border: 0;
-        border-left: 1px solid #333;
-        color: #66b3ff;
-        cursor: pointer;
-        display: flex;
-        flex: none;
-        font-size: 1.25rem;
-        justify-content: center;
-        padding: 0 0.5rem;
-      }
-      .multi-select-add:hover,
-      .multi-select-add:focus-visible {
-        background: #66b3ff;
-        color: #121212;
-        outline: none;
-      }
-      .multi-select-dropdown {
-        background: #1e1e1e;
-        border: 1px solid #333;
-        border-radius: 4px;
-        max-height: 300px;
-        overflow: hidden;
-        position: absolute;
-        top: 100%;
-        left: 0;
-        right: 0;
-        width: 100%;
-        z-index: 1000;
-        margin-top: 0.25rem;
-      }
-      .multi-select-options {
-        max-height: calc(300px - 2.5rem);
-        overflow-y: scroll;
-      }
-      .multi-select-selected {
-        -ms-overflow-style: none;
-        scrollbar-width: none;
-        overscroll-behavior-x: contain;
-        touch-action: pan-x;
-      }
-      .multi-select-options {
-        -ms-overflow-style: none;
-        overscroll-behavior-y: contain;
-        scrollbar-width: none;
-        touch-action: pan-y;
-      }
-      .multi-select-selected::-webkit-scrollbar,
-      .multi-select-options::-webkit-scrollbar {
-        display: none;
-        height: 0;
-        width: 0;
-      }
-      .multi-select-option {
-        padding: 0.5rem;
-        cursor: pointer;
-        color: #e0e0e0;
-        font-size: 0.85rem;
-      }
-      .multi-select-option:hover {
-        background: #333;
-      }
-      .multi-select-option.active {
-        outline: 2px solid #e0e0e0;
-        outline-offset: -2px;
-      }
-      .multi-select-option.selected {
-        background: #66b3ff;
-        color: #121212;
-      }
-      .multi-select-loading {
-        padding: 0.5rem;
-        color: #888;
-        font-size: 0.85rem;
-        text-align: center;
-      }
-      .multi-select-error {
-        padding: 0.5rem;
-        color: #ff6b6b;
-        font-size: 0.85rem;
-        text-align: center;
-      }
-      .multi-select-empty {
-        padding: 0.5rem;
-        color: #888;
-        font-size: 0.85rem;
-        text-align: center;
-      }
-      .param-relative {
-        position: relative;
-      }
-    </style>
+    </script>
+    <link rel="stylesheet" href="/static/app.css" />
+    <script type="module" src="/static/app.js"></script>
   </head>
   <body>
-    <h1>Livecal</h1>
-    <p>Available calendar endpoints</p>
-    <ul>
-      {{ENDPOINTS}}
-    </ul>
-    <script type="module">
-      import {
-        buildHttpCalendarUrl,
-        buildOptionsUrl,
-        getNextOptionIndex,
-        getOptionLabel,
-        resolveActiveOptionIndex,
-        toggleSelectedValue,
-      } from '/static/multi-select.js'
-
-      let multiSelectCount = 0
-
-      document.querySelectorAll('.endpoint').forEach(endpoint => {
-        const basePath = endpoint.dataset.path
-        const paramsJson = endpoint.dataset.params
-        const paramsContainer = endpoint.querySelector('.params')
-        const link = endpoint.querySelector('.subscribe-link')
-        const code = endpoint.querySelector('code')
-        const copyButton = endpoint.querySelector('.copy-link')
-
-        // Parse parameter metadata
-        const paramMetadata = paramsJson ? JSON.parse(paramsJson) : []
-
-        // Render input fields based on metadata
-        const multiSelectInstances = new Map()
-
-        paramMetadata.forEach(param => {
-          const paramDiv = document.createElement('div')
-          paramDiv.className = 'param'
-
-          switch (param.type) {
-            case 'text':
-            case 'comma-separated': {
-              const label = document.createElement('label')
-              label.textContent = param.label
-              const input = document.createElement('input')
-              input.type = 'text'
-              input.name = param.name
-              input.placeholder = param.placeholder || ''
-              if (param.description) input.title = param.description
-              paramDiv.appendChild(label)
-              paramDiv.appendChild(input)
-              break
-            }
-
-            case 'select': {
-              const selectLabel = document.createElement('label')
-              selectLabel.textContent = param.label
-              const select = document.createElement('select')
-              select.name = param.name
-              param.options?.forEach(opt => {
-                const option = document.createElement('option')
-                option.value = opt.value
-                option.textContent = opt.label
-                if (opt.value === param.defaultValue) option.selected = true
-                select.appendChild(option)
-              })
-              if (param.description) select.title = param.description
-              paramDiv.appendChild(selectLabel)
-              paramDiv.appendChild(select)
-              break
-            }
-
-            case 'checkbox': {
-              const checkLabel = document.createElement('label')
-              const checkbox = document.createElement('input')
-              checkbox.type = 'checkbox'
-              checkbox.name = param.name
-              checkbox.checked = param.defaultValue === true
-              checkbox.dataset.default = String(param.defaultValue)
-              checkLabel.appendChild(checkbox)
-              checkLabel.appendChild(document.createTextNode(` ${param.label}`))
-              if (param.description) checkLabel.title = param.description
-              paramDiv.appendChild(checkLabel)
-              break
-            }
-
-            case 'multi-select-dynamic': {
-              paramDiv.className = 'param param-relative'
-              const label = document.createElement('label')
-              label.textContent = param.label
-
-              const container = document.createElement('div')
-              container.className = 'multi-select-container'
-
-              const chipsContainer = document.createElement('div')
-              chipsContainer.className = 'multi-select-chips'
-
-              const selectedContainer = document.createElement('div')
-              selectedContainer.className = 'multi-select-selected'
-
-              const addButton = document.createElement('button')
-              addButton.type = 'button'
-              addButton.className = 'multi-select-add'
-              addButton.textContent = '+'
-              addButton.setAttribute('aria-label', `Add ${param.label}`)
-              addButton.setAttribute('aria-expanded', 'false')
-
-              const hiddenInput = document.createElement('input')
-              hiddenInput.type = 'hidden'
-              hiddenInput.name = param.name
-
-              const searchInput = document.createElement('input')
-              searchInput.type = 'text'
-              searchInput.className = 'multi-select-input'
-              searchInput.placeholder = param.placeholder || 'Search...'
-              searchInput.setAttribute('role', 'combobox')
-              searchInput.setAttribute('aria-autocomplete', 'list')
-              searchInput.setAttribute('aria-expanded', 'false')
-              if (param.description) searchInput.title = param.description
-
-              const dropdown = document.createElement('div')
-              dropdown.className = 'multi-select-dropdown'
-              dropdown.style.display = 'none'
-
-              const optionsContainer = document.createElement('div')
-              optionsContainer.className = 'multi-select-options'
-              optionsContainer.setAttribute('role', 'listbox')
-              optionsContainer.setAttribute('aria-multiselectable', 'true')
-
-              const componentId = `multi-select-${multiSelectCount++}`
-              optionsContainer.id = `${componentId}-listbox`
-              searchInput.setAttribute('aria-controls', optionsContainer.id)
-              addButton.setAttribute('aria-controls', optionsContainer.id)
-
-              const selectedValues = new Set()
-              let allOptions = []
-              let filteredOptions = []
-              let activeOptionIndex = -1
-              let lastDependencyValue = null
-              let isLoading = false
-
-              // biome-ignore lint/correctness/noInnerDeclarations: Functions need access to closure variables
-              async function fetchOptions() {
-                const dependencyField = param.dependsOn
-                  ? endpoint.querySelector(`[name="${param.dependsOn}"]`)
-                  : null
-
-                const dependencyValue = dependencyField
-                  ? dependencyField.value
-                  : null
-
-                // Only refetch if dependency changed
-                if (
-                  dependencyValue === lastDependencyValue &&
-                  (isLoading || allOptions.length > 0)
-                ) {
-                  return
-                }
-
-                if (param.dependsOn && !dependencyValue) {
-                  optionsContainer.innerHTML = `<div class="multi-select-empty">Select ${param.dependsOn} first</div>`
-                  allOptions = []
-                  return
-                }
-
-                lastDependencyValue = dependencyValue
-                isLoading = true
-                filteredOptions = []
-                activeOptionIndex = -1
-                optionsContainer.innerHTML =
-                  '<div class="multi-select-loading">Loading...</div>'
-
-                try {
-                  const response = await fetch(
-                    buildOptionsUrl(param, dependencyValue)
-                  )
-
-                  if (!response.ok) {
-                    throw new Error('Failed to fetch options')
-                  }
-
-                  const data = await response.json()
-                  // A newer request has replaced this one
-                  if (dependencyValue !== lastDependencyValue) return
-
-                  isLoading = false
-                  allOptions = data.options || []
-
-                  // Clear selections when dependency changes
-                  selectedValues.clear()
-                  hiddenInput.value = ''
-                  renderChips()
-                  updateUrl()
-
-                  // Keep what the user typed while the options were loading
-                  renderDropdown(searchInput.value)
-                } catch (_error) {
-                  if (dependencyValue !== lastDependencyValue) return
-
-                  isLoading = false
-                  optionsContainer.innerHTML =
-                    '<div class="multi-select-error">Error loading options</div>'
-                  allOptions = []
-                }
-              }
-
-              // biome-ignore lint/correctness/noInnerDeclarations: Functions need access to closure variables
-              function filterOptions(searchTerm) {
-                const term = searchTerm.toLowerCase()
-                return allOptions.filter(opt =>
-                  opt.label.toLowerCase().includes(term)
-                )
-              }
-
-              // biome-ignore lint/correctness/noInnerDeclarations: Functions need access to closure variables
-              function updateActiveOption(preservedScrollTop) {
-                const optionElements = optionsContainer.querySelectorAll(
-                  '.multi-select-option'
-                )
-                optionElements.forEach(option =>
-                  option.classList.remove('active')
-                )
-
-                const activeOption = optionElements[activeOptionIndex]
-                if (!activeOption) {
-                  searchInput.removeAttribute('aria-activedescendant')
-                  return
-                }
-
-                activeOption.classList.add('active')
-                searchInput.setAttribute(
-                  'aria-activedescendant',
-                  activeOption.id
-                )
-                if (preservedScrollTop === undefined) {
-                  activeOption.scrollIntoView({ block: 'nearest' })
-                } else {
-                  optionsContainer.scrollTop = preservedScrollTop
-                }
-              }
-
-              // biome-ignore lint/correctness/noInnerDeclarations: Functions need access to closure variables
-              function toggleOption(opt) {
-                const previousScrollTop = optionsContainer.scrollTop
-
-                toggleSelectedValue(selectedValues, opt.value)
-                hiddenInput.value = Array.from(selectedValues).join(',')
-                searchInput.value = ''
-                renderChips()
-                renderDropdown('', false, opt.value, previousScrollTop)
-                updateUrl()
-              }
-
-              // biome-ignore lint/correctness/noInnerDeclarations: Functions need access to closure variables
-              function renderDropdown(
-                searchTerm,
-                resetActive = true,
-                activeValue,
-                preservedScrollTop
-              ) {
-                if (isLoading) return
-
-                filteredOptions = filterOptions(searchTerm)
-                optionsContainer.innerHTML = ''
-
-                activeOptionIndex = resolveActiveOptionIndex(
-                  filteredOptions,
-                  activeOptionIndex,
-                  resetActive,
-                  activeValue
-                )
-
-                if (filteredOptions.length === 0) {
-                  optionsContainer.innerHTML =
-                    '<div class="multi-select-empty">No options found</div>'
-                } else {
-                  filteredOptions.forEach((opt, index) => {
-                    const optionEl = document.createElement('div')
-                    optionEl.className = 'multi-select-option'
-                    optionEl.id = `${componentId}-option-${index}`
-                    optionEl.setAttribute('role', 'option')
-                    optionEl.setAttribute(
-                      'aria-selected',
-                      String(selectedValues.has(opt.value))
-                    )
-                    if (selectedValues.has(opt.value)) {
-                      optionEl.classList.add('selected')
-                    }
-                    optionEl.textContent = opt.label
-                    optionEl.addEventListener('click', () => {
-                      activeOptionIndex = index
-                      toggleOption(opt)
-                      searchInput.focus()
-                    })
-                    optionsContainer.appendChild(optionEl)
-                  })
-                }
-
-                updateActiveOption(preservedScrollTop)
-              }
-
-              // biome-ignore lint/correctness/noInnerDeclarations: Functions need access to closure variables
-              function renderChips() {
-                const chipsContent = Array.from(selectedValues).map(value => {
-                  const chipEl = document.createElement('div')
-                  chipEl.className = 'chip'
-                  const chipText = getOptionLabel(allOptions, value)
-                  chipEl.title = `Remove ${chipText}`
-
-                  const chipLabel = document.createElement('span')
-                  chipLabel.className = 'chip-label'
-                  chipLabel.textContent = chipText
-
-                  const chipClose = document.createElement('span')
-                  chipClose.className = 'chip-close'
-                  chipClose.textContent = '×'
-
-                  chipEl.appendChild(chipLabel)
-                  chipEl.appendChild(chipClose)
-                  chipEl.addEventListener('mousedown', e => e.preventDefault())
-                  chipEl.addEventListener('click', e => {
-                    e.stopPropagation()
-                    const previousScrollTop = optionsContainer.scrollTop
-                    toggleSelectedValue(selectedValues, value)
-                    hiddenInput.value = Array.from(selectedValues).join(',')
-                    renderChips()
-                    renderDropdown(
-                      searchInput.value,
-                      false,
-                      value,
-                      previousScrollTop
-                    )
-                    updateUrl()
-                  })
-                  return chipEl
-                })
-
-                if (chipsContent.length === 0) {
-                  const placeholder = document.createElement('span')
-                  placeholder.className = 'multi-select-placeholder'
-                  placeholder.textContent = 'None selected'
-                  selectedContainer.replaceChildren(placeholder)
-                } else {
-                  selectedContainer.replaceChildren(...chipsContent)
-                }
-              }
-
-              // biome-ignore lint/correctness/noInnerDeclarations: Functions need access to closure variables
-              async function openDropdown() {
-                dropdown.style.display = 'block'
-                chipsContainer.classList.add('focused')
-                searchInput.setAttribute('aria-expanded', 'true')
-                addButton.setAttribute('aria-expanded', 'true')
-                searchInput.focus()
-                await fetchOptions()
-              }
-
-              addButton.addEventListener('click', openDropdown)
-
-              searchInput.addEventListener('blur', () => {
-                setTimeout(() => {
-                  if (document.activeElement === searchInput) return
-
-                  dropdown.style.display = 'none'
-                  chipsContainer.classList.remove('focused')
-                  searchInput.setAttribute('aria-expanded', 'false')
-                  addButton.setAttribute('aria-expanded', 'false')
-                  searchInput.removeAttribute('aria-activedescendant')
-                  searchInput.value = ''
-                  renderDropdown('')
-                }, 200)
-              })
-
-              dropdown.addEventListener('mousedown', event => {
-                if (event.target !== searchInput) event.preventDefault()
-              })
-
-              searchInput.addEventListener('input', e => {
-                renderDropdown(e.target.value)
-              })
-
-              searchInput.addEventListener('keydown', event => {
-                if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-                  event.preventDefault()
-                  activeOptionIndex = getNextOptionIndex(
-                    activeOptionIndex,
-                    filteredOptions.length,
-                    event.key === 'ArrowDown' ? 1 : -1
-                  )
-                  updateActiveOption()
-                  return
-                }
-
-                if (event.key === 'Enter' && activeOptionIndex >= 0) {
-                  event.preventDefault()
-                  toggleOption(filteredOptions[activeOptionIndex])
-                }
-              })
-
-              // Fetch options when dependency changes
-              if (param.dependsOn) {
-                setTimeout(() => {
-                  const dependencyField = endpoint.querySelector(
-                    `[name="${param.dependsOn}"]`
-                  )
-                  if (dependencyField) {
-                    // Fetch initially if dependency has a value
-                    if (dependencyField.value) {
-                      fetchOptions()
-                    }
-
-                    dependencyField.addEventListener('change', () => {
-                      selectedValues.clear()
-                      hiddenInput.value = ''
-                      renderChips()
-                      updateUrl()
-                      fetchOptions()
-                    })
-                  }
-                }, 0)
-              }
-
-              container.appendChild(chipsContainer)
-              container.appendChild(dropdown)
-              chipsContainer.appendChild(selectedContainer)
-              chipsContainer.appendChild(addButton)
-              dropdown.appendChild(searchInput)
-              dropdown.appendChild(optionsContainer)
-              renderChips()
-
-              paramDiv.appendChild(label)
-              paramDiv.appendChild(container)
-              paramDiv.appendChild(hiddenInput)
-
-              multiSelectInstances.set(param.name, {
-                fetchOptions,
-                selectedValues,
-                hiddenInput,
-              })
-
-              break
-            }
-          }
-
-          paramsContainer.appendChild(paramDiv)
-        })
-
-        const inputs = endpoint.querySelectorAll('select, input')
-
-        function updateUrl() {
-          const params = new URLSearchParams()
-          inputs.forEach(input => {
-            if (input.type === 'checkbox') {
-              if (input.dataset.default === 'true' && !input.checked) {
-                params.set(input.name, 'false')
-              } else if (input.dataset.default === 'false' && input.checked) {
-                params.set(input.name, 'true')
-              }
-            } else if (input.value) {
-              params.set(input.name, input.value)
-            }
-          })
-          const query = params.toString()
-          const fullPath = query ? `${basePath}?${query}` : basePath
-          const webcalUrl = `webcal://${location.host}${fullPath}`
-          link.href = webcalUrl
-          code.textContent = fullPath
-        }
-
-        function copyWithTextarea(text) {
-          try {
-            const textarea = document.createElement('textarea')
-            textarea.value = text
-            textarea.style.position = 'fixed'
-            textarea.style.opacity = '0'
-            document.body.appendChild(textarea)
-            textarea.focus()
-            textarea.select()
-            textarea.setSelectionRange(0, textarea.value.length)
-            const copied = document.execCommand('copy')
-            textarea.remove()
-            return copied
-          } catch (_error) {
-            return false
-          }
-        }
-
-        async function copyHttpUrl() {
-          const httpUrl = buildHttpCalendarUrl(
-            location.origin,
-            code.textContent
-          )
-          let copied = copyWithTextarea(httpUrl)
-
-          if (navigator.clipboard?.writeText) {
-            try {
-              await Promise.race([
-                navigator.clipboard.writeText(httpUrl),
-                new Promise((_, reject) =>
-                  setTimeout(() => reject(new Error('Clipboard timeout')), 500)
-                ),
-              ])
-              copied = true
-            } catch (_error) {
-              // Keep the synchronous fallback result.
-            }
-          }
-
-          copyButton.textContent = copied ? 'Copied' : 'Copy failed'
-
-          setTimeout(() => {
-            copyButton.textContent = 'Copy'
-          }, 1500)
-        }
-
-        copyButton.addEventListener('click', copyHttpUrl)
-
-        inputs.forEach(input => {
-          input.addEventListener('change', updateUrl)
-          input.addEventListener('input', updateUrl)
-        })
-        updateUrl()
-      })
+    <div id="page" class="page" data-view="list">
+      <header class="top">
+        <a class="brand" href="/">
+          <img
+            src="/static/app-icons/favicon-96.png"
+            alt=""
+            width="36"
+            height="36" />
+          <h1>Livecal</h1>
+        </a>
+        <div id="header-actions" class="header-actions"></div>
+      </header>
+      <p id="note" class="note" role="status" hidden></p>
+      <noscript>
+        <p class="note">Turn on JavaScript to choose filters and calendars.</p>
+      </noscript>
+      <div class="body">
+        <nav id="calendar-list" class="sheets" aria-label="Calendars"></nav>
+        <main id="main" class="main" hidden>
+          <div class="title">
+            <a
+              id="back"
+              class="icon-button"
+              href="#"
+              aria-label="All calendars"
+              data-tip="All calendars"></a>
+            <h2 id="title" tabindex="-1"></h2>
+          </div>
+          <div class="pad">
+            <div class="binding" aria-hidden="true">
+              <span></span><span></span>
+            </div>
+            <div id="pad"></div>
+          </div>
+          <form id="filters" class="filters" onsubmit="return false"></form>
+          <div class="actions">
+            <div id="actions" class="buttons"></div>
+            <p id="url" class="url" tabindex="0" aria-label="Calendar link"></p>
+            <p class="help">
+              If your calendar app doesn’t open, copy the link and subscribe to
+              it there.
+            </p>
+          </div>
+        </main>
+      </div>
+      <p id="announcer" class="sr-only" role="status"></p>
+    </div>
+    <script id="calendars" type="application/json">
+      {{CALENDARS}}
     </script>
   </body>
 </html>

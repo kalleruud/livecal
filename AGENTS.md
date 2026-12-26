@@ -21,6 +21,16 @@ Default to using Bun instead of Node.js.
 
 Livecal converts external APIs into webcal/ICS calendar subscriptions. Each external service is implemented as a declarative "integration".
 
+## Production
+
+Livecal runs at https://calendar.kallerud.no, with HTTPS through Cloudflare.
+
+- Merging to `main` builds and pushes `ghcr.io/kalleruud/livecal:latest`.
+- Cloudflare caches `.js`, `.css` and other static files by extension. Serve code
+  through `src/server/static.ts`, which sends `Cache-Control: no-cache`.
+- Installing the app and offline use need HTTPS. They work in production and on
+  `localhost`, but not on another plain HTTP address.
+
 ## Key Files
 
 - `src/integrations/framework/` - Declarative integration framework
@@ -31,6 +41,17 @@ Livecal converts external APIs into webcal/ICS calendar subscriptions. Each exte
 - `src/integrations/index.ts` - Registry where all integrations are registered
 - `src/server/cache.ts` - Disk caching for API responses
 - `src/server/scheduler.ts` - CRON-based cache refresh
+- `src/server/app.ts` - Home page, web app manifest and service worker
+- `src/server/static.ts` - Static files and their cache headers
+- `src/static/` - Frontend as plain ES modules, without a build step
+
+## UI Conventions
+
+- Action buttons are icon-only with a tooltip. Use `iconButton()` from
+  `src/static/dom.js`. Only big, important buttons also have text.
+- Use Lucide icons, added to `src/static/icons.js`.
+- The favicon and app icon are PNG, never SVG. Their transparent master is
+  `design/icon-master.png`. The app icon background is navy, `#16203a`.
 
 ## Adding a New Integration
 
@@ -55,6 +76,8 @@ import { dataToEvent } from './events.ts'
 export default createIntegration<MyData, MyParams>({
   id: 'myservice',
   name: 'My Service',
+  tagline: 'A few words about the content',
+  color: '#8fd3b6', // Paper colour. Text on it is dark navy.
 
   calendar: {
     prodId: '-//Livecal//My Service//EN',
@@ -80,12 +103,12 @@ export default createIntegration<MyData, MyParams>({
 
 ## Parameter Types
 
-| Type             | Description        | Key Options                           |
-| ---------------- | ------------------ | ------------------------------------- |
-| `text`           | Text input         | `required`, `placeholder`, `validate` |
-| `select`         | Single dropdown    | `required`, `options`, `validate`     |
-| `checkbox`       | Boolean toggle     | `default`                             |
-| `dynamic-select` | Async multi-select | `dependsOn`, `fetchOptions`           |
+| Type             | Description        | Key Options                            |
+| ---------------- | ------------------ | -------------------------------------- |
+| `text`           | Text input         | `required`, `placeholder`, `validate`  |
+| `select`         | Single dropdown    | `required`, `options`, `validate`      |
+| `checkbox`       | Boolean toggle     | `default`                              |
+| `dynamic-select` | Async multi-select | `dependsOn`, `fetchOptions`, `options` |
 
 ## Testing Guidelines
 

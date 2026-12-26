@@ -21,10 +21,6 @@ export function buildOptionsUrl(param, dependencyValue) {
   return `${param.optionsEndpoint}&${param.dependsOn}=${encodeURIComponent(dependencyValue)}`
 }
 
-export function getOptionLabel(options, value) {
-  return options.find(option => option.value === value)?.label ?? value
-}
-
 export function getRenderedOptionIndex(currentIndex, optionCount, resetActive) {
   if (optionCount === 0) return -1
   if (resetActive) return 0
@@ -45,14 +41,4 @@ export function resolveActiveOptionIndex(
   }
 
   return getRenderedOptionIndex(currentIndex, options.length, resetActive)
-}
-
-export function toggleSelectedValue(selectedValues, value) {
-  if (selectedValues.has(value)) {
-    selectedValues.delete(value)
-    return false
-  }
-
-  selectedValues.add(value)
-  return true
 }

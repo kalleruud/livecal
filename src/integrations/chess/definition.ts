@@ -1,5 +1,6 @@
 import { createIntegration } from '../framework/index.ts'
 import { fetchPairings, fetchPlayers, fetchTournaments } from './api.ts'
+import { dropCopiedPairings } from './copied-pairings.ts'
 import {
   hasPersonFilter,
   matchesPlayer,
@@ -7,7 +8,7 @@ import {
   tournamentsToEvents,
 } from './events.ts'
 import { FEDERATIONS } from './federations.ts'
-import { fetchFidePairings } from './fide-pairings.ts'
+import { addFidePairings } from './fide-pairings.ts'
 import type { ChessPairings, ChessParams, ChessTournament } from './types.ts'
 
 /** Pairings are published shortly before play, so look no further ahead. */
@@ -51,15 +52,12 @@ async function fetchData(params: ChessParams): Promise<ChessTournament[]> {
     const pairings = new Map<string, ChessPairings>()
     for (const round of rounds) {
       if (round.startsAt && round.startsAt <= horizon) {
-        const published = await fetchPairings(tour, round)
-        const early =
-          published.games.length === 0
-            ? await fetchFidePairings(tour, round, players)
-            : undefined
-        pairings.set(round.id, early ?? published)
+        pairings.set(round.id, await fetchPairings(tour, round))
       }
     }
-    tournaments.push({ tour, rounds, players, pairings })
+    // A copy of the previous round is not a real pairing, so FIDE may know more
+    const published = dropCopiedPairings({ tour, rounds, players, pairings })
+    tournaments.push(await addFidePairings(published))
   }
 
   return tournaments

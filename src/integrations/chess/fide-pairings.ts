@@ -6,6 +6,7 @@ import type {
   ChessPlayer,
   ChessRound,
   ChessTour,
+  ChessTournament,
 } from './types.ts'
 
 const BASE_URL = 'https://results.fide.com/wrbc2026'
@@ -45,15 +46,18 @@ interface FideBoard {
   isPlayed: boolean
 }
 
+/** Failing here lets the cache answer with its previous content. */
 async function fetchOrPause(url: string): Promise<Response> {
+  if (Date.now() < pausedUntil) throw new Error('FIDE failed recently')
+
   try {
     const response = await fetch(url, {
       headers: { 'User-Agent': 'ics-calendar-server' },
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     })
     if (!response.ok) throw new Error(`FIDE responded ${response.status}`)
-    // Read the body here, so that a connection lost halfway counts as a failure
-    return new Response(await response.text())
+    // Parse here, so that lost connections and error pages count as failures
+    return Response.json(await response.json())
   } catch (error) {
     pausedUntil = Date.now() + PAUSE_MS
     throw error
@@ -97,7 +101,6 @@ function indexByName(players: ChessPlayer[]): Map<string, ChessPlayer> {
 }
 
 /**
- * FIDE publishes pairings before the round, Lichess often only after its start.
  * Returns nothing when FIDE does not cover the round, has no pairings yet or
  * fails, because the calendar works without them.
  */
@@ -109,7 +112,6 @@ export async function fetchFidePairings(
   const feed = FEEDS[tour.id]
   const roundNumber = /^Round (\d+)$/.exec(round.name)?.[1]
   if (!feed || !roundNumber || round.finishedAt) return undefined
-  if (Date.now() < pausedUntil) return undefined
 
   let boards: FideBoard[]
   try {
@@ -151,4 +153,21 @@ export async function fetchFidePairings(
       names.every(name => findPlayer(name))
     ),
   }
+}
+
+/**
+ * FIDE publishes pairings before the round, Lichess often only after its start.
+ * Fill the rounds where Lichess has no games yet.
+ */
+export async function addFidePairings(
+  tournament: ChessTournament
+): Promise<ChessTournament> {
+  const { tour, rounds, players } = tournament
+  const pairings = new Map(tournament.pairings)
+  for (const round of rounds) {
+    if (pairings.get(round.id)?.games.length !== 0) continue
+    const early = await fetchFidePairings(tour, round, players)
+    if (early) pairings.set(round.id, early)
+  }
+  return { ...tournament, pairings }
 }

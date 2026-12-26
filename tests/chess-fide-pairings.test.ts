@@ -178,30 +178,43 @@ describe('reading pairings from FIDE', () => {
     expect(requested).toEqual([])
   })
 
-  test.each([
+  describe.each([
     ['an error', () => new Response('', { status: 500 })],
+    ['a page that is not JSON', () => new Response('<html>Maintenance</html>')],
     [
       'a lost connection',
       () => {
         throw new Error('offline')
       },
     ],
-  ])('pauses after %s', async (_, fail) => {
-    respond = fail
-    const read = () => fetchFidePairings(topTour, makeRound(), players)
+  ])('after %s', (_, fail) => {
+    test('waits before asking again', async () => {
+      respond = fail
+      // Rounds that were never read have no earlier content
+      for (const name of ['Round 98', 'Round 99']) {
+        const round = { ...makeRound(), name }
+        expect(await fetchFidePairings(topTour, round, players)).toBeUndefined()
+      }
+      expect(requested).toHaveLength(1)
+    })
 
-    // The next round has no cached content to fall back on
-    const uncached = { ...makeRound(), name: `Round ${Date.now()}` }
-    expect(await fetchFidePairings(topTour, uncached, players)).toBeUndefined()
-    expect(await read()).toBeUndefined()
-    expect(requested).toHaveLength(1)
-  })
+    test('keeps the pairings it already had', async () => {
+      respondWith(topBoard, lowBoard)
+      const round = makeRound()
+      const before = await fetchFidePairings(topTour, round, players)
 
-  test('survives a page that is not JSON', async () => {
-    respond = () => new Response('<html>Maintenance</html>')
-    expect(
-      await fetchFidePairings(topTour, makeRound(), players)
-    ).toBeUndefined()
+      respond = fail
+      await invalidate(`chess-${FEED}`)
+      const readBoth = async () => [
+        await fetchFidePairings(topTour, round, players),
+        await fetchFidePairings(otherTour, round, players),
+      ]
+      for (const [top, other] of [await readBoth(), await readBoth()]) {
+        expect(top).toEqual(before)
+        expect(getNames(other)).toEqual([[pragg.name, xiao.name]])
+      }
+      expect(requested).toHaveLength(2)
+    })
   })
 })
 
@@ -209,17 +222,20 @@ describe('FIDE pairings in the calendar', () => {
   let games: unknown[]
   let fide: () => Response
   let round: ReturnType<typeof makeRound>
+  let rounds: Array<typeof round>
 
   beforeEach(() => {
     games = []
     fide = () => Response.json({ data: [topBoard] })
     round = makeRound()
-    const tournament = { tour: topTour, rounds: [round] }
+    rounds = [round]
     respond = url => {
       if (url === FEED) return fide()
-      if (url.includes('?nb=')) return new Response(JSON.stringify(tournament))
+      if (url.includes('?nb=')) {
+        return Response.json({ tour: topTour, rounds })
+      }
       if (url.endsWith('/players')) return Response.json(players)
-      if (url.endsWith(round.id)) return Response.json({ games })
+      if (url.includes('/-/-/')) return Response.json({ games })
       return undefined
     }
   })
@@ -245,6 +261,26 @@ describe('FIDE pairings in the calendar', () => {
     expect(published).toContain('SUMMARY:✅ Carlsen 1-0 Suleymanli')
     expect(published.match(/BEGIN:VEVENT/g)).toHaveLength(1)
     expect(requested).not.toContain(FEED)
+  })
+
+  test('replaces a copy of the previous round', async () => {
+    const copied = [
+      { id: 'a', players: [carlsen, xiao], status: '*' },
+      { id: 'b', players: [pragg, suleymanli], status: '*' },
+    ]
+    const previous = {
+      ...makeRound(),
+      name: 'Round 4',
+      startsAt: round.startsAt - 2 * HOUR,
+    }
+    rounds.unshift(previous)
+    games = copied
+
+    const calendar = await getCalendar('players=1503014&groupBy=game')
+    expect(calendar.match(/SUMMARY:.*/g)).toEqual([
+      'SUMMARY:♟️ Carlsen – Xiao',
+      'SUMMARY:♟️ Carlsen – Suleymanli',
+    ])
   })
 
   test('filters by the nationality from Lichess', async () => {

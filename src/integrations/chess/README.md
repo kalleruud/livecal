@@ -41,7 +41,7 @@ curl "http://localhost:6699/api/chess/calendar.ics?players=1503014&timeControls=
 ## Behavior
 
 - **Pairings** are often published only an hour or so before play. Until then, the round event lists the expected players. This also applies to `groupBy=game`, where game events replace the round event once pairings exist.
-- **Early pairings** come from FIDE's result pages when Lichess has no games for a round yet. They cover the Swiss rounds of the World Rapid & Blitz Championships 2026, not the knockouts. Lichess takes over as soon as it publishes the round, which replaces the events when `groupBy=game`. Players are matched by name, and the round event stays for anyone whose name does not match.
+- **Early pairings** come from FIDE's result pages when Lichess has no games for a round yet, or only placeholders. They cover the Swiss rounds of the World Rapid & Blitz Championships 2026, not the knockouts. Lichess takes over as soon as it publishes the round, which replaces the events when `groupBy=game`. Players are matched by name, and the round event stays for anyone whose name does not match.
 - **Rounds are skipped** when they have no start time, or when the pairings show that nobody selected is playing.
 - **Upcoming tournaments** cannot match a nationality or player until Lichess publishes the participants. The player list in the web UI has the same limit.
 - **Split events** are merged. Lichess publishes large events as separate board ranges, such as "Boards 1-30" and "Boards 31+", and may list the same player in both. If only some sections have pairings, the round event stays for the players still waiting for one.
@@ -70,7 +70,7 @@ If a request fails, the previous content is used. Without any, the whole calenda
 
 Lichess asks API clients to identify themselves. Set `LICHESS_USER_AGENT` to your website URL or application name.
 
-FIDE is optional. If it fails, the calendar continues without early pairings and leaves FIDE alone for 5 minutes.
+FIDE is optional. If it fails, the previous pairings are used, or the calendar continues without early pairings. FIDE is then left alone for 5 minutes.
 
 ### FIDE Feeds
 

@@ -4,6 +4,7 @@ import { resetState } from '../src/integrations/chess/api.ts'
 import chessIntegration from '../src/integrations/chess/definition.ts'
 import { tournamentsToEvents } from '../src/integrations/chess/events.ts'
 import {
+  addFidePairings,
   fetchFidePairings,
   resetFideState,
 } from '../src/integrations/chess/fide-pairings.ts'
@@ -281,6 +282,29 @@ describe('FIDE pairings in the calendar', () => {
       'SUMMARY:♟️ Carlsen – Xiao',
       'SUMMARY:♟️ Carlsen – Suleymanli',
     ])
+  })
+
+  test('leaves copies alone when FIDE does not cover the event', async () => {
+    const first = makeRound()
+    const second = { ...makeRound(), startsAt: first.startsAt + HOUR }
+    const makeCopy = (): ChessPairings => ({
+      games: [
+        { id: 'a', url: '', players: [carlsen, xiao] },
+        { id: 'b', url: '', players: [pragg, suleymanli] },
+      ],
+      isComplete: true,
+    })
+    const tournament = {
+      tour: { ...topTour, id: 'other' },
+      rounds: [first, second],
+      players,
+      pairings: new Map([
+        [first.id, makeCopy()],
+        [second.id, makeCopy()],
+      ]),
+    }
+
+    expect(await addFidePairings(tournament)).toEqual(tournament)
   })
 
   test('filters by the nationality from Lichess', async () => {

@@ -1,6 +1,5 @@
 import { createIntegration } from '../framework/index.ts'
 import { fetchPairings, fetchPlayers, fetchTournaments } from './api.ts'
-import { dropCopiedPairings } from './copied-pairings.ts'
 import {
   hasPersonFilter,
   matchesPlayer,
@@ -55,9 +54,7 @@ async function fetchData(params: ChessParams): Promise<ChessTournament[]> {
         pairings.set(round.id, await fetchPairings(tour, round))
       }
     }
-    // A copy of the previous round is not a real pairing, so FIDE may know more
-    const published = dropCopiedPairings({ tour, rounds, players, pairings })
-    tournaments.push(await addFidePairings(published))
+    tournaments.push(await addFidePairings({ tour, rounds, players, pairings }))
   }
 
   return tournaments

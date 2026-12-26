@@ -105,16 +105,17 @@ function roundToEvents(
   if (!round.startsAt) return []
 
   const { tour } = tournament
-  const games = tournament.games.get(round.id) ?? []
+  const { games, isComplete } = tournament.pairings.get(round.id) ?? {
+    games: [],
+    isComplete: false,
+  }
   const matchingGames = games.filter(game =>
     game.players.some(player => matchesPlayer(player, params))
   )
-  const isPublished =
-    games.length > 0 && !tournament.incompleteRounds?.has(round.id)
   const paired = new Set(
     games.flatMap(game => game.players.map(player => player.fideId))
   )
-  const unpaired = isPublished
+  const unpaired = isComplete
     ? []
     : tournament.players.filter(
         player =>
@@ -126,7 +127,7 @@ function roundToEvents(
   if (
     matchingGames.length === 0 &&
     unpaired.length === 0 &&
-    (isPublished || hasPersonFilter(params))
+    (isComplete || hasPersonFilter(params))
   ) {
     return []
   }
@@ -150,7 +151,7 @@ function roundToEvents(
           'Games:',
           listedGames.map(game => formatGame(game, describePlayer))
         ),
-      !isPublished &&
+      !isComplete &&
         formatList(
           unpaired.length > 0
             ? 'Pairings not published. Expected players:'

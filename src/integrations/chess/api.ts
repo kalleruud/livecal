@@ -1,6 +1,6 @@
 import request from '../../server/cache.ts'
 import type {
-  ChessGame,
+  ChessPairings,
   ChessPlayer,
   ChessRound,
   ChessRoundResponse,
@@ -22,8 +22,8 @@ let queue: Promise<unknown> = Promise.resolve()
 let lastRequestAt = 0
 let pausedUntil = 0
 
-/** Games of finished rounds never change, so they outlive the disk cache. */
-const finishedRounds = new Map<string, ChessGame[]>()
+/** Results of finished rounds rarely change, so they outlive the disk cache. */
+const finishedRounds = new Map<string, ChessPairings>()
 
 /** Forget the rate limit pause and finished rounds. Used by tests. */
 export function resetState(): void {
@@ -98,17 +98,17 @@ export function fetchPlayers(tourId: string): Promise<ChessPlayer[]> {
   return requestInTurn<ChessPlayer[]>(`/broadcast/${tourId}/players`)
 }
 
-/** Empty until the pairings are published. */
-export async function fetchGames(round: ChessRound): Promise<ChessGame[]> {
+/** Has no games until the pairings are published. */
+export async function fetchPairings(round: ChessRound): Promise<ChessPairings> {
   const known = finishedRounds.get(round.id)
   if (known) return known
 
-  const response = await requestInTurn<ChessRoundResponse>(
+  const { games: boards = [] } = await requestInTurn<ChessRoundResponse>(
     `/api/broadcast/-/-/${round.id}`
   )
-  const games = (response.games ?? [])
-    // Boards without any known player are not published pairings
-    .filter(({ players }) => players?.some(player => player.name))
+  const isNamed = (player: { name?: string | null }) => Boolean(player.name)
+  const games = boards
+    .filter(({ players }) => players?.some(isNamed))
     .map(({ id, players = [], status }) => ({
       id,
       url: `${round.url}/${id}`,
@@ -118,14 +118,19 @@ export async function fetchGames(round: ChessRound): Promise<ChessGame[]> {
       })),
       status,
     }))
+  const isEveryBoardNamed = boards.every(
+    ({ players }) => players?.length && players.every(isNamed)
+  )
+  const pairings = {
+    games,
+    isComplete:
+      games.length > 0 && (Boolean(round.finishedAt) || isEveryBoardNamed),
+  }
 
   // Results can arrive after the round is marked as finished
-  if (
-    round.finishedAt &&
-    games.length > 0 &&
-    games.every(game => game.status !== '*')
-  ) {
-    finishedRounds.set(round.id, games)
-  }
-  return games
+  const hasAllResults =
+    games.length > 0 && games.every(({ status }) => status && status !== '*')
+  if (round.finishedAt && hasAllResults) finishedRounds.set(round.id, pairings)
+
+  return pairings
 }

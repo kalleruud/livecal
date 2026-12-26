@@ -1,5 +1,5 @@
 import { createIntegration } from '../framework/index.ts'
-import { fetchGames, fetchPlayers, fetchTournaments } from './api.ts'
+import { fetchPairings, fetchPlayers, fetchTournaments } from './api.ts'
 import {
   hasPersonFilter,
   matchesPlayer,
@@ -7,7 +7,7 @@ import {
   tournamentsToEvents,
 } from './events.ts'
 import { FEDERATIONS } from './federations.ts'
-import type { ChessGame, ChessParams, ChessTournament } from './types.ts'
+import type { ChessPairings, ChessParams, ChessTournament } from './types.ts'
 
 /** Pairings are published shortly before play, so look no further ahead. */
 const PAIRING_HORIZON_MS = 24 * 60 * 60 * 1000
@@ -47,13 +47,13 @@ async function fetchData(params: ChessParams): Promise<ChessTournament[]> {
       continue
     }
 
-    const games = new Map<string, ChessGame[]>()
+    const pairings = new Map<string, ChessPairings>()
     for (const round of rounds) {
       if (round.startsAt && round.startsAt <= horizon) {
-        games.set(round.id, await fetchGames(round))
+        pairings.set(round.id, await fetchPairings(round))
       }
     }
-    tournaments.push({ tour, rounds, players, games })
+    tournaments.push({ tour, rounds, players, pairings })
   }
 
   return tournaments

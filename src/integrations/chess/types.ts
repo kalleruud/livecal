@@ -60,12 +60,16 @@ export interface ChessRoundResponse {
   }>
 }
 
+export interface ChessPairings {
+  games: ChessGame[]
+  /** False while some boards still lack players */
+  isComplete: boolean
+}
+
 export interface ChessTournament extends ChessTourWithRounds {
   players: ChessPlayer[]
-  /** Games by round ID. A round without published pairings has no games. */
-  games: Map<string, ChessGame[]>
-  /** Merged rounds where some board sections still lack pairings */
-  incompleteRounds?: Set<string>
+  /** By round ID. Only rounds near or past their start time are included. */
+  pairings: Map<string, ChessPairings>
 }
 
 export interface ChessParams {

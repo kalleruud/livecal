@@ -33,7 +33,10 @@ Caches are refreshed by the scheduler on a CRON schedule. Manual invalidation ca
 
 ## Request Options
 
-`request(url, integrationId, options)` accepts two optional hooks:
+`request(url, integrationId, options)` accepts these optional settings:
 
 - `fetcher` - Replaces the global `fetch`, for example to add headers or rate limiting. It runs only on a cache miss.
+- `maxAge` - Refetches after this many milliseconds, without waiting for the scheduled refresh.
 - `parse` - Converts the response text to data. Defaults to `JSON.parse`. A response that fails to parse is not cached.
+
+If a refetch fails with a network error or an error status, the previous content is used when it is still available.

@@ -50,7 +50,7 @@ async function fetchData(params: ChessParams): Promise<ChessTournament[]> {
     const pairings = new Map<string, ChessPairings>()
     for (const round of rounds) {
       if (round.startsAt && round.startsAt <= horizon) {
-        pairings.set(round.id, await fetchPairings(round))
+        pairings.set(round.id, await fetchPairings(tour, round))
       }
     }
     tournaments.push({ tour, rounds, players, pairings })

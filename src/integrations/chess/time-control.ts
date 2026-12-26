@@ -11,9 +11,13 @@ const DEFAULT_DURATION: Record<TimeControl, number> = {
 const HOURS =
   /(\d+(?:[.,]\d+)?)(?::(\d{2}))?\s*h(?:ours?|rs?)?(?:\s*(\d+)(?:\s*m(?:in\w*)?)?)?\b/gi
 
-/** Drop move counts and turn hours, such as "1h30" or "1.5 hours", into minutes */
+/** A second clock after the main one, such as "15+10, tiebreak 3+2" */
+const TIEBREAK = /(?<=\d.*)\b(?:tie[-\s]?break|play-?off|armageddon).*$/i
+
+/** Drop move counts and tiebreaks, and turn hours, such as "1h30" or "1.5 hours", into minutes */
 function normalize(text: string): string {
   return text
+    .replace(TIEBREAK, '')
     .replace(/\d+\s*moves/gi, '')
     .replace(/(\d+)\s*½/g, '$1.5')
     .replace(/\d+\s*\/(?=\s*\d+\s*h)/gi, '')
@@ -25,11 +29,10 @@ function normalize(text: string): string {
     })
 }
 
-/**
- * Thinking time per player in minutes over 60 moves, which is how FIDE
- * compares time controls: base time plus one minute per increment second.
- */
-function parseMinutesPerPlayer(rawText: string): number | undefined {
+/** Minutes per player without increments, and the increment in seconds */
+export function parseClock(
+  rawText: string
+): { minutes: number; increment: number } | undefined {
   const text = normalize(rawText)
   const base = text.match(/^\D*(\d+)/)?.[1]
   if (!base) return undefined
@@ -40,10 +43,19 @@ function parseMinutesPerPlayer(rawText: string): number | undefined {
 
   const increment =
     text.match(/(?:\+|with)\s*(\d+)\s*(?:se[ck]|s\b|["”″])/i)?.[1] ??
-    text.match(/\+\s*(\d+)\s*$/)?.[1] ??
+    text.match(/\+\s*(\d+)\b(?!\s*(?:min|m\b|['’′](?!['’′])))/i)?.[1] ??
     0
 
-  return Number(base) + extraPeriods + Number(increment)
+  return { minutes: Number(base) + extraPeriods, increment: Number(increment) }
+}
+
+/**
+ * Thinking time per player in minutes over 60 moves, which is how FIDE
+ * compares time controls: base time plus one minute per increment second.
+ */
+function parseMinutesPerPlayer(text: string): number | undefined {
+  const clock = parseClock(text)
+  return clock && clock.minutes + clock.increment
 }
 
 function findKeywords(text: string): TimeControl[] {

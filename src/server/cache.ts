@@ -9,6 +9,7 @@ const cacheDir = process.env.CACHE_DIR || './cache'
 type CacheKey = `${string}-${string}`
 type CacheValue = {
   isValid: boolean
+  storedAt: number
   path: string
 }
 
@@ -18,11 +19,13 @@ async function ensureCacheDir(): Promise<void> {
   await mkdir(cacheDir, { recursive: true })
 }
 
-interface RequestOptions<T> {
+export interface RequestOptions<T> {
   /** Replaces the global fetch, e.g. to add headers or rate limiting */
   fetcher?: (url: string) => Promise<Response>
   /** Parses the response text. Defaults to JSON.parse. */
   parse?: (text: string) => T
+  /** Refetch after this many milliseconds, even before the scheduled refresh */
+  maxAge?: number
 }
 
 /*
@@ -31,18 +34,29 @@ interface RequestOptions<T> {
 export default async function request<T extends object>(
   url: string,
   integrationId: string,
-  { fetcher = fetch, parse = JSON.parse }: RequestOptions<T> = {}
+  {
+    fetcher = fetch,
+    parse = JSON.parse,
+    maxAge = Infinity,
+  }: RequestOptions<T> = {}
 ): Promise<T> {
   const key: CacheKey = `${integrationId}-${url.toString()}`
 
   const cachedContent = await get(key)
-  if (cachedContent && hasValidCache(key)) {
+  if (cachedContent && hasValidCache(key, maxAge)) {
     console.log(`Cache hit for ${url}`)
     return parse(cachedContent)
   }
 
   console.log(`Cache miss for ${url}, fetching...`)
-  const response = await fetcher(url)
+  let response: Response
+  try {
+    response = await fetcher(url)
+  } catch (error) {
+    if (!cachedContent) throw error
+    console.warn(`Using stale cache for ${url} due to fetch error: ${error}`)
+    return parse(cachedContent)
+  }
   if (response.ok) {
     const text = await response.text()
     const data = parse(text)
@@ -78,8 +92,10 @@ async function get(key: CacheKey): Promise<string | null> {
 /*
  * Retrieve content from cache
  */
-function hasValidCache(key: CacheKey): boolean {
-  return cache.get(key)?.isValid === true
+function hasValidCache(key: CacheKey, maxAge: number): boolean {
+  const cached = cache.get(key)
+  if (!cached?.isValid) return false
+  return Date.now() - cached.storedAt < maxAge
 }
 
 /*
@@ -92,7 +108,7 @@ async function set(key: CacheKey, content: string): Promise<void> {
     cacheDir,
     `${key.replaceAll(invalidPathCaracters, '_')}.json`
   )
-  cache.set(key, { isValid: true, path })
+  cache.set(key, { isValid: true, storedAt: Date.now(), path })
   await Bun.write(path, content)
 }
 

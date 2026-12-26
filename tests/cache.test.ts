@@ -20,6 +20,25 @@ describe('cache request options', () => {
     expect(requested).toEqual([url])
   })
 
+  test('refetches after maxAge and falls back to stale content', async () => {
+    const url = uniqueUrl()
+    const get = (version: number, maxAge?: number) =>
+      request<{ version: number }>(url, 'test', {
+        fetcher: async () => Response.json({ version }),
+        maxAge,
+      })
+
+    expect(await get(1)).toEqual({ version: 1 })
+    expect(await get(2, 60_000)).toEqual({ version: 1 })
+    expect(await get(3, 0)).toEqual({ version: 3 })
+
+    const offline = request<{ version: number }>(url, 'test', {
+      fetcher: () => Promise.reject(new Error('offline')),
+      maxAge: 0,
+    })
+    expect(await offline).toEqual({ version: 3 })
+  })
+
   test('parses JSON by default', async () => {
     const fetcher = async () => Response.json({ ok: true })
 

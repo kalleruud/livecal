@@ -85,6 +85,8 @@ livecal/
 │   │   │   ├── api.ts              # Rate-limited API client
 │   │   │   ├── events.ts           # Filter and transform data to ICS events
 │   │   │   ├── board-sections.ts   # Merge events split by board range
+│   │   │   ├── copied-pairings.ts  # Ignore placeholder pairings
+│   │   │   ├── start-times.ts      # Detect and apply late round starts
 │   │   │   ├── time-control.ts     # Time control classification
 │   │   │   └── federations.ts      # FIDE country codes and names
 │   │   │
@@ -101,6 +103,7 @@ livecal/
 └── tests/
     ├── cache.test.ts               # Cache request option tests
     ├── chess-calendar.test.ts      # Chess calendar output tests
+    ├── chess-start-times.test.ts   # Chess late round tests
     ├── ibu-calendar.test.ts        # IBU calendar output tests
     ├── tomorrowland-calendar.test.ts # Tomorrowland calendar output tests
     └── tomorrowland-options.test.ts  # Tomorrowland options endpoint tests

@@ -33,6 +33,10 @@ function groupRounds(sections: ChessTournament[]): SectionRound[][] {
   return groups
 }
 
+function getPlannedStart(entries: SectionRound[]): number | undefined {
+  return entries.find(({ round }) => round.startsAt)?.round.startsAt
+}
+
 function mergePairings(
   entries: SectionRound[],
   sectionCount: number
@@ -41,6 +45,11 @@ function mergePairings(
     section.pairings.get(round.id)
   )
   const games = pairings.flatMap(p => p?.games ?? [])
+  const plannedAt = getPlannedStart(entries)
+  const delays = entries.flatMap(({ section, round }) => {
+    const startedAt = section.pairings.get(round.id)?.startedAt
+    return startedAt && round.startsAt ? [startedAt - round.startsAt] : []
+  })
   const isPlayed = entries.some(({ round }) => round.finishedAt)
   const isEverySectionPublished =
     entries.length === sectionCount && pairings.every(p => p?.isComplete)
@@ -48,6 +57,10 @@ function mergePairings(
   return {
     games,
     isComplete: games.length > 0 && (isPlayed || isEverySectionPublished),
+    startedAt:
+      plannedAt && delays.length > 0
+        ? plannedAt + Math.min(...delays)
+        : undefined,
   }
 }
 
@@ -59,13 +72,14 @@ function mergeSections(sections: ChessTournament[]): ChessTournament {
   const pairings = new Map<string, ChessPairings>()
   const rounds = groupRounds(sorted).map((entries): ChessRound => {
     const [first] = entries as [SectionRound, ...SectionRound[]]
-    const allFinished = entries.every(({ round }) => round.finishedAt)
+    const finishTimes = entries.map(({ round }) => round.finishedAt ?? Infinity)
+    const finishedAt = Math.max(...finishTimes)
 
     pairings.set(first.round.id, mergePairings(entries, sections.length))
     return {
       ...first.round,
-      startsAt: entries.find(({ round }) => round.startsAt)?.round.startsAt,
-      finishedAt: allFinished ? first.round.finishedAt : undefined,
+      startsAt: getPlannedStart(entries),
+      finishedAt: Number.isFinite(finishedAt) ? finishedAt : undefined,
     }
   })
 

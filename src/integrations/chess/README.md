@@ -45,7 +45,10 @@ curl "http://localhost:6699/api/chess/calendar.ics?players=1503014&timeControls=
 - **Upcoming tournaments** cannot match a nationality or player until Lichess publishes the participants. The player list in the web UI has the same limit.
 - **Split events** are merged. Lichess publishes large events as separate board ranges, such as "Boards 1-30" and "Boards 31+", and may list the same player in both. If only some sections have pairings, the round event stays for the players still waiting for one.
 - **Finished tournaments** disappear from the calendar, because Lichess only lists active ones.
-- **Updates** follow the server's cache schedule (`CACHE_CRON`, hourly by default), so new pairings and results can lag by up to an hour. Results of finished rounds are kept in memory until restart, so later corrections do not show.
+- **Placeholder pairings** are ignored. Organisers sometimes fill the next round with a copy of the current one until the real pairings are ready.
+- **Late rounds** are moved in rapid and blitz events. Lichess only publishes the planned start, so the real one is calculated from the clocks: backwards from now for games in progress, or from the end of the round for the longest game. This needs clocks and a clear time control, and one game per player in the round. A delay of 5 minutes or more carries over to the remaining rounds of the session, and the description says how late the round is. Classical events keep the planned time.
+- **Planned times** come from Lichess and can include the broadcast delay, typically 2 to 15 minutes after the official start.
+- **Updates:** the schedule, and rounds that are in progress, start within two hours or still lack results, are fetched again after 5 minutes. Everything else follows the server's cache schedule (`CACHE_CRON`, hourly by default). Your calendar app decides how often it asks for updates. Results of finished rounds are kept in memory until restart, so later corrections do not show.
 - **End times** are estimates from the time control, and never pass the start of the next round.
 
 ### Time Control
@@ -60,8 +63,8 @@ Lichess often labels rapid and blitz events as `standard`. The category is there
 
 ## Rate Limiting
 
-Lichess allows one request at a time. Requests are queued with 300 ms between them, and paused for one minute after a `429` response. A cold cache can therefore take up to a minute without filters.
+Lichess allows one request at a time. Requests are queued with 300 ms between them, and paused for one minute after a `429` response or a network error. A cold cache can therefore take up to a minute without filters.
 
-If any request fails, the whole calendar request fails. A partial calendar would make calendar apps delete events. Completed requests stay cached, so the next attempt continues where the last one stopped.
+If a request fails, the previous content is used. Without any, the whole calendar request fails, because a partial calendar would make calendar apps delete events. Completed requests stay cached, so the next attempt continues where the last one stopped.
 
 Lichess asks API clients to identify themselves. Set `LICHESS_USER_AGENT` to your website URL or application name.

@@ -72,6 +72,12 @@ function canUseClocks(tour: ChessTour, boards: ChessBoard[]): boolean {
   return new Set(players).size === players.length
 }
 
+export interface LiveStart {
+  startedAt: number
+  /** Number of games behind the estimate */
+  boardCount: number
+}
+
 /**
  * Lichess only publishes the planned start. All games of a round start
  * together, so count back from now by the time used in the ongoing games.
@@ -80,7 +86,7 @@ export function detectLiveStart(
   tour: ChessTour,
   boards: ChessBoard[],
   fetchedAt: number
-): number | undefined {
+): LiveStart | undefined {
   if (!canUseClocks(tour, boards)) return undefined
 
   const starts = boards
@@ -91,7 +97,10 @@ export function detectLiveStart(
       return [fetchedAt - (board.thinkTime ?? 0) * 1000 - used]
     })
     .sort((a, b) => a - b)
-  return starts[Math.floor(starts.length / 2)]
+  const startedAt = starts[Math.floor(starts.length / 2)]
+  return startedAt === undefined
+    ? undefined
+    : { startedAt, boardCount: starts.length }
 }
 
 /** Count back from the end of a finished round by its longest game. */

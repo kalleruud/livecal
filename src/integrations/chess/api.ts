@@ -1,5 +1,9 @@
 import request, { type RequestOptions } from '../../server/cache.ts'
-import { detectFinishedStart, detectLiveStart } from './start-times.ts'
+import {
+  detectFinishedStart,
+  detectLiveStart,
+  type LiveStart,
+} from './start-times.ts'
 import type {
   ChessPairings,
   ChessPlayer,
@@ -38,7 +42,7 @@ let pausedUntil = 0
 const finishedRounds = new Map<string, ChessPairings>()
 
 /** Starts found during play, which are the most reliable ones */
-const liveStarts = new Map<string, number>()
+const liveStarts = new Map<string, LiveStart>()
 
 /** Forget the request pause and known rounds. Used by tests. */
 export function resetState(): void {
@@ -173,13 +177,18 @@ export async function fetchPairings(
     ({ players }) => players?.length && players.every(isNamed)
   )
 
+  // One wrong clock matters more once most games are done
   const liveStart = detectLiveStart(tour, boards, fetchedAt)
-  if (liveStart) liveStarts.set(round.id, liveStart)
+  const knownBoardCount = liveStarts.get(round.id)?.boardCount ?? 0
+  if (liveStart && liveStart.boardCount >= knownBoardCount) {
+    liveStarts.set(round.id, liveStart)
+  }
 
   const pairings = {
     games,
     startedAt:
-      liveStarts.get(round.id) ?? detectFinishedStart(tour, round, boards),
+      liveStarts.get(round.id)?.startedAt ??
+      detectFinishedStart(tour, round, boards),
     isComplete:
       games.length > 0 && (Boolean(round.finishedAt) || isEveryBoardNamed),
   }

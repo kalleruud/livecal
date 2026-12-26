@@ -73,9 +73,10 @@ describe('detecting the real start of a round', () => {
 
   test('counts back from the clocks of games in progress', () => {
     const other = withClock(finishedBoard, 5000, ' Jr')
-    expect(detectLiveStart(makeTour(), [liveBoard, other], now)).toBe(
-      at('14:15:37')
-    )
+    expect(detectLiveStart(makeTour(), [liveBoard, other], now)).toEqual({
+      startedAt: at('14:15:37'),
+      boardCount: 1,
+    })
   })
 
   test('ignores a single board with wrong clocks', () => {
@@ -84,7 +85,9 @@ describe('detecting the real start of a round', () => {
       players: liveBoard.players?.map(p => ({ ...p, name: p.name + suffix })),
     })
     const boards = [withClock(liveBoard, 0), rename(' 2'), rename(' 3')]
-    expect(detectLiveStart(makeTour(), boards, now)).toBe(at('14:15:37'))
+    expect(detectLiveStart(makeTour(), boards, now)?.startedAt).toBe(
+      at('14:15:37')
+    )
   })
 
   test('counts back the longest game from the end of a finished round', () => {
@@ -135,6 +138,10 @@ describe('detecting the real start of a round', () => {
     expect(parseClock('15 + 10 rapid')).toEqual(expected)
     expect(parseClock('Rapid 15+10 (Swiss)')).toEqual(expected)
     expect(parseClock('15+10, armageddon')).toEqual(expected)
+    expect(parseClock('15+10, tiebreak 3+2')).toEqual(expected)
+    expect(parseClock('15+10 / 3+2')).toEqual(expected)
+    expect(parseClock('15+10; tie-breaks 5 min + 3 sec')).toEqual(expected)
+    expect(parseClock('Tiebreak 15+10')).toEqual(expected)
     expect(parseClock('90 min + 30 min + 30 sec')).toEqual({
       minutes: 120,
       increment: 30,
@@ -309,6 +316,24 @@ describe('refreshing live rounds', () => {
     Date.now = () => originalNow() + 18 * MINUTE
     const { games } = await fetchPairings(makeTour(), finished)
     expect(games[0]?.status).toBe('1-0')
+  })
+
+  test('trusts the estimate based on the most games', async () => {
+    const round = { ...makeRound('Live', Date.now()), id: crypto.randomUUID() }
+    const wrongClock = withClock(liveBoard, 87000, ' Jr')
+    const other = withClock(liveBoard, 77200, ' Sr')
+    boards = [wrongClock, liveBoard, other]
+    const { startedAt } = await fetchPairings(makeTour(), round)
+
+    // Only the game with wrong clocks is left
+    Date.now = () => originalNow() + 6 * MINUTE
+    boards = [
+      wrongClock,
+      { ...liveBoard, status: '1-0' },
+      { ...other, status: '0-1' },
+    ]
+    expect((await fetchPairings(makeTour(), round)).startedAt).toBe(startedAt)
+    expect(requests).toBe(2)
   })
 
   test('pauses after a network error and uses the previous content', async () => {

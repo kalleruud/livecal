@@ -11,9 +11,13 @@ const DEFAULT_DURATION: Record<TimeControl, number> = {
 const HOURS =
   /(\d+(?:[.,]\d+)?)(?::(\d{2}))?\s*h(?:ours?|rs?)?(?:\s*(\d+)(?:\s*m(?:in\w*)?)?)?\b/gi
 
-/** Drop move counts and turn hours, such as "1h30" or "1.5 hours", into minutes */
+/** A second clock after the main one, such as "15+10, tiebreak 3+2" */
+const TIEBREAK = /(?<=\d.*)\b(?:tie[-\s]?break|play-?off|armageddon).*$/i
+
+/** Drop move counts and tiebreaks, and turn hours, such as "1h30" or "1.5 hours", into minutes */
 function normalize(text: string): string {
   return text
+    .replace(TIEBREAK, '')
     .replace(/\d+\s*moves/gi, '')
     .replace(/(\d+)\s*½/g, '$1.5')
     .replace(/\d+\s*\/(?=\s*\d+\s*h)/gi, '')
@@ -39,7 +43,6 @@ export function parseClock(
 
   const increment =
     text.match(/(?:\+|with)\s*(\d+)\s*(?:se[ck]|s\b|["”″])/i)?.[1] ??
-    text.match(/\+\s*(\d+)\s*$/)?.[1] ??
     text.match(/\+\s*(\d+)\b(?!\s*(?:min|m\b|['’′](?!['’′])))/i)?.[1] ??
     0
 

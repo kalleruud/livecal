@@ -307,7 +307,9 @@
     <script type="module">
       import {
         buildHttpCalendarUrl,
+        buildOptionsUrl,
         getNextOptionIndex,
+        getOptionLabel,
         resolveActiveOptionIndex,
         toggleSelectedValue,
       } from '/static/multi-select.js'
@@ -432,6 +434,7 @@
               let filteredOptions = []
               let activeOptionIndex = -1
               let lastDependencyValue = null
+              let isLoading = false
 
               // biome-ignore lint/correctness/noInnerDeclarations: Functions need access to closure variables
               async function fetchOptions() {
@@ -446,24 +449,26 @@
                 // Only refetch if dependency changed
                 if (
                   dependencyValue === lastDependencyValue &&
-                  allOptions.length > 0
+                  (isLoading || allOptions.length > 0)
                 ) {
                   return
                 }
 
-                if (!dependencyValue) {
-                  optionsContainer.innerHTML = `<div class="multi-select-empty">Select ${param.dependsOn || 'a filter'} first</div>`
+                if (param.dependsOn && !dependencyValue) {
+                  optionsContainer.innerHTML = `<div class="multi-select-empty">Select ${param.dependsOn} first</div>`
                   allOptions = []
                   return
                 }
 
                 lastDependencyValue = dependencyValue
+                isLoading = true
                 optionsContainer.innerHTML =
                   '<div class="multi-select-loading">Loading...</div>'
 
                 try {
-                  const endpoint = `${param.optionsEndpoint}&${param.dependsOn}=${encodeURIComponent(dependencyValue)}`
-                  const response = await fetch(endpoint)
+                  const response = await fetch(
+                    buildOptionsUrl(param, dependencyValue)
+                  )
 
                   if (!response.ok) {
                     throw new Error('Failed to fetch options')
@@ -483,6 +488,8 @@
                   optionsContainer.innerHTML =
                     '<div class="multi-select-error">Error loading options</div>'
                   allOptions = []
+                } finally {
+                  isLoading = false
                 }
               }
 
@@ -584,11 +591,12 @@
                 const chipsContent = Array.from(selectedValues).map(value => {
                   const chipEl = document.createElement('div')
                   chipEl.className = 'chip'
-                  chipEl.title = `Remove ${value}`
+                  const chipText = getOptionLabel(allOptions, value)
+                  chipEl.title = `Remove ${chipText}`
 
                   const chipLabel = document.createElement('span')
                   chipLabel.className = 'chip-label'
-                  chipLabel.textContent = value
+                  chipLabel.textContent = chipText
 
                   const chipClose = document.createElement('span')
                   chipClose.className = 'chip-close'
@@ -626,12 +634,12 @@
 
               // biome-ignore lint/correctness/noInnerDeclarations: Functions need access to closure variables
               async function openDropdown() {
-                await fetchOptions()
                 dropdown.style.display = 'block'
                 chipsContainer.classList.add('focused')
                 searchInput.setAttribute('aria-expanded', 'true')
                 addButton.setAttribute('aria-expanded', 'true')
                 searchInput.focus()
+                await fetchOptions()
               }
 
               addButton.addEventListener('click', openDropdown)

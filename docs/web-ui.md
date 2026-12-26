@@ -14,12 +14,15 @@ Dynamic multi-selects load their options after the field they depend on has a
 value. For example, the Tomorrowland artist and stage lists load after selecting
 a weekend.
 
+A multi-select without a `dependsOn` field loads its options when the dropdown is
+first opened. The dropdown shows a loading message meanwhile.
+
 The `+` button opens the dropdown and focuses its search field. The search field
 stays fixed at the top while the options scroll beneath it. Selecting or
 deselecting an option clears the current search term, restores the full options
 list, and keeps the toggled option highlighted at the same viewport position.
 
-Selected values are displayed as non-wrapping removable chips in a single row;
+Selected options are displayed by label as non-wrapping removable chips in a single row;
 clicking anywhere on a chip removes it. Overflowing selections scroll
 horizontally, the dropdown options scroll vertically, and both keep their
 scrollbar indicators hidden while still supporting wheel and touch scrolling.

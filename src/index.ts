@@ -18,6 +18,8 @@ const hostname = process.env.HOST || '0.0.0.0'
 const server = Bun.serve({
   port,
   hostname,
+  // Cold calendars queue many upstream requests; Bun's default is 10 seconds
+  idleTimeout: 120,
   fetch: async (req: Request) => {
     try {
       return await handleRequest(req)

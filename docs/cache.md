@@ -30,3 +30,10 @@ cache/
 ## Cache Invalidation
 
 Caches are refreshed by the scheduler on a CRON schedule. Manual invalidation can be done by deleting files from the cache directory.
+
+## Request Options
+
+`request(url, integrationId, options)` accepts two optional hooks:
+
+- `fetcher` - Replaces the global `fetch`, for example to add headers or rate limiting. It runs only on a cache miss.
+- `parse` - Converts the response text to data. Defaults to `JSON.parse`. A response that fails to parse is not cached.

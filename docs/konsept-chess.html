@@ -1,0 +1,672 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Implementation design</title>
+    <style>
+      body {
+        margin: 0;
+        color: var(--foreground, #243249);
+        font: 15px/1.55 var(--font-sans, 'Segoe UI', sans-serif);
+      }
+      main {
+        max-width: 66rem;
+        margin-inline: auto;
+      }
+      header {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 1.5rem;
+        align-items: start;
+      }
+      h1 {
+        font-size: 1.5rem;
+        line-height: 1.25;
+        font-weight: 650;
+        margin: 0 0 0.6rem;
+      }
+      h2 {
+        font-size: 1.05rem;
+        margin: 0 0 0.5rem;
+        font-weight: 650;
+      }
+      h3 {
+        font-size: 0.95rem;
+        margin: 1rem 0 0.4rem;
+        font-weight: 650;
+      }
+      p {
+        margin: 0.35rem 0 0.8rem;
+        max-width: 78ch;
+      }
+      section {
+        margin-top: 1.5rem;
+      }
+      ul {
+        padding-left: 1.2rem;
+        margin: 0.4rem 0;
+      }
+      li {
+        margin-block: 0.3rem;
+      }
+      .metrics {
+        display: grid;
+        gap: 0.5rem;
+        margin: 0.1rem 0;
+        min-width: 9rem;
+      }
+      .metric {
+        display: grid;
+        grid-template-columns: 1fr auto auto;
+        align-items: center;
+        gap: 0.6rem;
+        font-size: 0.85rem;
+      }
+      .metric strong {
+        font-size: 1.15rem;
+        font-variant-numeric: tabular-nums;
+      }
+      .light {
+        width: 0.65rem;
+        height: 0.65rem;
+        border-radius: 50%;
+        background: var(--muted-foreground, #8994a5);
+      }
+      .green {
+        background: var(--success, #197347);
+      }
+      .yellow {
+        background: var(--warning, #bb880e);
+      }
+      .red {
+        background: var(--destructive, #c74450);
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 0.9rem;
+        margin: 0.5rem 0;
+      }
+      th,
+      td {
+        padding: 0.5rem 0.6rem;
+        text-align: left;
+        border-bottom: 1px solid var(--border, #dce1e8);
+        vertical-align: top;
+        overflow-wrap: anywhere;
+      }
+      th {
+        color: var(--muted-foreground, #637086);
+        font-weight: 600;
+      }
+      code,
+      pre {
+        font-family: var(--font-mono, Consolas, monospace);
+        font-size: 0.85em;
+      }
+      pre {
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        padding: 1rem;
+        background: var(--code-background, #f1f4f8);
+        border-radius: var(--radius, 6px);
+      }
+      .diagram {
+        overflow-x: auto;
+        padding: 1rem;
+        background: var(--secondary, #f4f6f9);
+        border-radius: var(--radius, 6px);
+      }
+      .diagram svg {
+        display: block;
+        margin: auto;
+        max-width: none;
+        height: auto;
+      }
+      .file-tree,
+      .file-tree ul {
+        list-style: none;
+        padding: 0;
+      }
+      .file-tree ul {
+        margin-left: 0.6rem;
+        padding-left: 0.8rem;
+        border-left: 1px solid var(--border, #dce1e8);
+      }
+      .folder {
+        display: block;
+        font-size: 0.85rem;
+        color: var(--muted-foreground, #637086);
+        margin-top: 0.5rem;
+        overflow-wrap: anywhere;
+      }
+      .file-row {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 4.2rem minmax(8rem, 0.8fr);
+        gap: 0.7rem;
+        align-items: baseline;
+        padding: 0.35rem 0;
+      }
+      .file-row code {
+        overflow-wrap: anywhere;
+      }
+      .action {
+        font-size: 0.75rem;
+        color: var(--muted-foreground, #637086);
+      }
+      .purpose {
+        font-size: 0.85rem;
+      }
+      .conclusion {
+        border-left: 2px solid var(--primary, #42689d);
+        padding-left: 1rem;
+      }
+      .mockup {
+        border: 1px solid var(--border, #dce1e8);
+        border-radius: var(--radius, 6px);
+        padding: 1rem;
+      }
+      .mockup label {
+        display: grid;
+        gap: 0.25rem;
+        margin-bottom: 0.75rem;
+      }
+      .mockup input,
+      .mockup button {
+        font: inherit;
+        padding: 0.4rem 0.6rem;
+        color: inherit;
+        background: var(--card, #f4f6f9);
+        border: 1px solid var(--border, #dce1e8);
+        border-radius: 4px;
+      }
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+      }
+      @media (max-width: 540px) {
+        header {
+          grid-template-columns: 1fr;
+          gap: 0.5rem;
+        }
+        .metrics {
+          display: flex;
+          gap: 1.5rem;
+          flex-wrap: wrap;
+        }
+        .metric {
+          min-width: 8rem;
+        }
+        .file-row {
+          grid-template-columns: minmax(0, 1fr) auto;
+          gap: 0.15rem 0.5rem;
+        }
+        .purpose {
+          grid-column: 1 / -1;
+        }
+        .file-tree ul {
+          margin-left: 0.25rem;
+          padding-left: 0.55rem;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main id="report"></main>
+    <script id="report-data" type="application/json">
+      {
+        "title": "Chess rounds in Livecal",
+        "summary": "Subscribe to top over-the-board chess. Follow countries, players, or both, and choose classical, rapid or blitz. Lichess supplies everything, free and without a key.",
+        "metrics": {
+          "scale": 4,
+          "complexity": 7
+        },
+        "glossary": [
+          {
+            "term": "Broadcast",
+            "meaning": "Lichess coverage of one tournament section."
+          },
+          {
+            "term": "Tier",
+            "meaning": "Lichess importance rank: 3 normal, 4 high, 5 best."
+          }
+        ],
+        "behavior": {
+          "summary": "",
+          "rules": [
+            "Each calendar event is one round. It lists the matching games.",
+            "Nationality and player filters add together: Norway plus Caruana shows both. Time control then narrows the result.",
+            "No filters means every tier 4–5 round.",
+            "Before pairings appear, the event names the matching players. Swiss pairings often appear only shortly before play.",
+            "Rounds without a start time stay out. Finished rounds show ✅ and recent results.",
+            "If Lichess fails, the request fails. A partial calendar could delete subscribers’ events."
+          ]
+        },
+        "usage": [
+          {
+            "name": "Web form",
+            "mockup": {
+              "fields": [
+                {
+                  "label": "Time control",
+                  "value": "Rapid"
+                },
+                {
+                  "label": "Nationality",
+                  "value": "Norway"
+                },
+                {
+                  "label": "Players",
+                  "value": "Caruana, Fabiano"
+                }
+              ],
+              "action": "Subscribe"
+            }
+          },
+          {
+            "name": "Calendar request",
+            "summary": "Players use FIDE IDs because names contain commas.",
+            "code": "GET /api/chess/rounds.ics?timeControls=rapid&nationalities=NOR&players=2020009\n\nSUMMARY:♟️ World Rapid Open – Round 1\nDTSTART:20261226T110500Z\nDESCRIPTION:Carlsen (NOR) – Yuffa (ESP)…"
+          }
+        ],
+        "architecture": {
+          "summary": "The chess integration owns filtering and request pacing. The shared cache gains request headers and line-delimited JSON.",
+          "diagram": {
+            "svg": "\u003csvg viewBox=\"0 0 680 370\" width=\"680\" role=\"img\" aria-label=\"Chess integration walkthrough\" xmlns=\"http://www.w3.org/2000/svg\">\u003cstyle>.b{fill:var(--card,#fff);stroke:var(--border,#b9c3d1)}.e{fill:var(--card,#fff);stroke:var(--primary,#42689d);stroke-width:1.5}.t{font:600 13.5px var(--font-sans,sans-serif);fill:var(--foreground,#243249)}.s{font:12.5px var(--font-sans,sans-serif);fill:var(--muted-foreground,#637086)}.a{stroke:var(--muted-foreground,#637086);stroke-width:1.4}\u003c/style>\u003cdefs>\u003cmarker id=\"m\" viewBox=\"0 0 8 8\" refX=\"7\" refY=\"4\" markerWidth=\"7\" markerHeight=\"7\" orient=\"auto\">\u003cpath d=\"M0 0L8 4L0 8z\" style=\"fill:var(--muted-foreground,#637086)\"/>\u003c/marker>\u003c/defs>\n\u003crect class=\"b\" x=\"4\" y=\"20\" width=\"120\" height=\"330\" rx=\"6\"/>\u003ctext class=\"t\" x=\"64\" y=\"190\" text-anchor=\"middle\">Calendar app\u003c/text>\n\u003crect class=\"b\" x=\"212\" y=\"20\" width=\"196\" height=\"60\" rx=\"6\"/>\u003ctext class=\"t\" x=\"310\" y=\"46\" text-anchor=\"middle\">1. Select tournaments\u003c/text>\u003ctext class=\"s\" x=\"310\" y=\"64\" text-anchor=\"middle\">by time control\u003c/text>\u003crect class=\"b\" x=\"212\" y=\"110\" width=\"196\" height=\"60\" rx=\"6\"/>\u003ctext class=\"t\" x=\"310\" y=\"136\" text-anchor=\"middle\">2. Match players\u003c/text>\u003ctext class=\"s\" x=\"310\" y=\"154\" text-anchor=\"middle\">by nationality or player\u003c/text>\u003crect class=\"b\" x=\"212\" y=\"200\" width=\"196\" height=\"60\" rx=\"6\"/>\u003ctext class=\"t\" x=\"310\" y=\"226\" text-anchor=\"middle\">3. Add pairings\u003c/text>\u003ctext class=\"s\" x=\"310\" y=\"244\" text-anchor=\"middle\">for nearby rounds\u003c/text>\u003crect class=\"b\" x=\"212\" y=\"290\" width=\"196\" height=\"60\" rx=\"6\"/>\u003ctext class=\"t\" x=\"310\" y=\"316\" text-anchor=\"middle\">4. Build events\u003c/text>\u003ctext class=\"s\" x=\"310\" y=\"334\" text-anchor=\"middle\">one per round\u003c/text>\n\u003crect class=\"e\" x=\"560\" y=\"20\" width=\"116\" height=\"240\" rx=\"6\"/>\u003ctext class=\"t\" x=\"618\" y=\"136\" text-anchor=\"middle\">Lichess\u003c/text>\u003ctext class=\"s\" x=\"618\" y=\"154\" text-anchor=\"middle\">queued, cached\u003c/text>\n\u003cline class=\"a\" x1=\"124\" y1=\"50\" x2=\"208\" y2=\"50\" marker-end=\"url(#m)\"/>\u003ctext class=\"s\" x=\"166\" y=\"42\" text-anchor=\"middle\">filters\u003c/text>\n\u003cline class=\"a\" x1=\"212\" y1=\"320\" x2=\"128\" y2=\"320\" marker-end=\"url(#m)\"/>\u003ctext class=\"s\" x=\"170\" y=\"312\" text-anchor=\"middle\">ICS\u003c/text>\n\u003cline class=\"a\" x1=\"310\" y1=\"80\" x2=\"310\" y2=\"106\" marker-end=\"url(#m)\"/>\u003cline class=\"a\" x1=\"310\" y1=\"170\" x2=\"310\" y2=\"196\" marker-end=\"url(#m)\"/>\u003cline class=\"a\" x1=\"310\" y1=\"260\" x2=\"310\" y2=\"286\" marker-end=\"url(#m)\"/>\n\u003cline class=\"a\" x1=\"560\" y1=\"50\" x2=\"412\" y2=\"50\" marker-end=\"url(#m)\"/>\u003ctext class=\"s\" x=\"486\" y=\"42\" text-anchor=\"middle\">schedule\u003c/text>\u003cline class=\"a\" x1=\"560\" y1=\"140\" x2=\"412\" y2=\"140\" marker-end=\"url(#m)\"/>\u003ctext class=\"s\" x=\"486\" y=\"132\" text-anchor=\"middle\">player lists\u003c/text>\u003cline class=\"a\" x1=\"560\" y1=\"230\" x2=\"412\" y2=\"230\" marker-end=\"url(#m)\"/>\u003ctext class=\"s\" x=\"486\" y=\"222\" text-anchor=\"middle\">games\u003c/text>\n\u003c/svg>"
+          }
+        },
+        "repositories": [
+          {
+            "name": "livecal",
+            "files": [
+              {
+                "path": "src/integrations/chess/api.ts",
+                "change": "Create",
+                "purpose": "Paced Lichess client"
+              },
+              {
+                "path": "src/integrations/chess/events.ts",
+                "change": "Create",
+                "purpose": "Filters, classification, events"
+              },
+              {
+                "path": "src/integrations/chess/definition.ts",
+                "change": "Create",
+                "purpose": "Parameters"
+              },
+              {
+                "path": "src/integrations/chess/types.ts",
+                "change": "Create",
+                "purpose": "Response types"
+              },
+              {
+                "path": "src/integrations/chess/README.md",
+                "change": "Create",
+                "purpose": "Usage"
+              },
+              {
+                "path": "src/integrations/index.ts",
+                "change": "Modify",
+                "purpose": "Registration"
+              },
+              {
+                "path": "src/server/cache.ts",
+                "change": "Modify",
+                "purpose": "Headers, parsing"
+              },
+              {
+                "path": "src/static/index.html",
+                "change": "Modify",
+                "purpose": "Independent multi-selects"
+              },
+              {
+                "path": "src/index.ts",
+                "change": "Modify",
+                "purpose": "Longer timeout"
+              },
+              {
+                "path": "tests/chess-calendar.test.ts",
+                "change": "Create",
+                "purpose": "Calendar output"
+              },
+              {
+                "path": "tests/cache.test.ts",
+                "change": "Create",
+                "purpose": "Parsing, failures"
+              },
+              {
+                "path": "tests/multi-select-ui.test.ts",
+                "change": "Modify",
+                "purpose": "Independent loading"
+              },
+              {
+                "path": "docs/cache.md",
+                "change": "Modify",
+                "purpose": "Request options"
+              },
+              {
+                "path": "docs/web-ui.md",
+                "change": "Modify",
+                "purpose": "Multi-select behavior"
+              },
+              {
+                "path": "README.md",
+                "change": "Modify",
+                "purpose": "Integration list"
+              }
+            ]
+          }
+        ],
+        "decisions": [
+          "Lichess marks even World Blitz as “standard”, so we classify from the time-control text, then name, then its label.",
+          "Lichess returned rate-limit errors during rapid requests; about 300 ms spacing worked. A cold load may take 20 seconds, beyond Bun’s ten-second default.",
+          "Coverage follows Lichess: Tata Steel 2027 is not listed yet, and Prague 2027 has no players. Such events cannot match people until Lichess adds them. The player picker has the same limit.",
+          "Finished tournaments leave Lichess’s active list, so they also leave the calendar. End times are estimates.",
+          "Unconfirmed: additive filters, tier 4–5 only, one event per round."
+        ],
+        "conclusion": "One free source covers schedules, nationalities, players and pairings. The cost is a request queue, small shared changes and dependence on Lichess’s publishing pace. Implement: the benefit fits Livecal’s existing pattern, with no new service or key."
+      }
+    </script>
+    <script>
+      'use strict'
+      const data = JSON.parse(
+        document.getElementById('report-data').textContent
+      )
+      const root = document.getElementById('report')
+      function element(tag, text, className) {
+        const node = document.createElement(tag)
+        if (text != null) node.textContent = text
+        if (className) node.className = className
+        return node
+      }
+      function section(title, summary, parent = root, level = 2) {
+        const node = element('section')
+        node.append(element(`h${level}`, title))
+        if (summary) node.append(element('p', summary))
+        parent.append(node)
+        return node
+      }
+      function table(parent, headers, rows) {
+        const node = element('table'),
+          head = element('tr'),
+          body = element('tbody')
+        headers.forEach(text => head.append(element('th', text)))
+        const thead = element('thead')
+        thead.append(head)
+        node.append(thead)
+        rows.forEach(values => {
+          const row = element('tr')
+          values.forEach(text => row.append(element('td', text)))
+          body.append(row)
+        })
+        node.append(body)
+        parent.append(node)
+      }
+      function scoreState(score, allowOverflow = false) {
+        if (score == null)
+          throw Error(
+            'Scale and Complexity estimates are required; replace null placeholders before rendering.'
+          )
+        if (allowOverflow && score === '10+')
+          return { text: '10+', color: 'red', status: 'red' }
+        if (!Number.isInteger(score) || score < 0 || score > 10)
+          throw Error(
+            'Scores must be integers from 0 to 10; Scale also permits 10+.'
+          )
+        if (!allowOverflow && ![0, 1, 3, 5, 7, 9, 10].includes(score))
+          throw Error(
+            'Complexity must use the CPLX class mapping: 0, 1, 3, 5, 7, 9, or 10.'
+          )
+        const color = score <= 3 ? 'green' : score <= 7 ? 'yellow' : 'red'
+        return { text: String(score), color, status: color }
+      }
+      function metric(parent, label, score) {
+        const state = scoreState(score, label === 'Scale'),
+          node = element('div', null, 'metric')
+        const light = element('span', null, `light ${state.color}`)
+        light.setAttribute('aria-hidden', 'true')
+        node.append(
+          element('span', label),
+          element('strong', state.text),
+          light
+        )
+        node.append(element('span', state.status, 'sr-only'))
+        parent.append(node)
+      }
+      function diagram(parent, source) {
+        if (!source) return
+        if (typeof source !== 'object' || typeof source.svg !== 'string')
+          throw Error('Supply a self-contained SVG diagram object.')
+        const doc = new DOMParser().parseFromString(source.svg, 'image/svg+xml')
+        if (
+          doc.querySelector('parsererror') ||
+          doc.documentElement.localName !== 'svg'
+        )
+          throw Error('Diagram SVG is invalid.')
+        doc
+          .querySelectorAll('script, foreignObject, iframe, object, embed')
+          .forEach(node => node.remove())
+        doc.querySelectorAll('*').forEach(node =>
+          [...node.attributes].forEach(attr => {
+            if (
+              /^on/i.test(attr.name) ||
+              (/href$/i.test(attr.name) && !attr.value.startsWith('#'))
+            )
+              node.removeAttribute(attr.name)
+          })
+        )
+        const wrap = element('div', null, 'diagram')
+        const svg = document.importNode(doc.documentElement, true)
+        svg.style.maxWidth = '100%'
+        svg.style.height = 'auto'
+        wrap.append(svg)
+        parent.append(wrap)
+      }
+      function fileTree(parent, files) {
+        const tree = { children: new Map() }
+        files.forEach(file => {
+          if (!file.path) return
+          const segments = file.path.split('/').filter(Boolean)
+          let node = tree
+          segments.forEach((name, index) => {
+            if (!node.children.has(name))
+              node.children.set(name, { name, children: new Map() })
+            node = node.children.get(name)
+            if (index === segments.length - 1) node.file = file
+          })
+        })
+        function branch(node) {
+          const list = element('ul')
+          const sorted = [...node.children.values()].sort(
+            (a, b) =>
+              Number(!!a.file) - Number(!!b.file) ||
+              a.name.localeCompare(b.name)
+          )
+          sorted.forEach(child => {
+            let label = child.name
+            while (
+              !child.file &&
+              child.children.size === 1 &&
+              ![...child.children.values()][0].file
+            ) {
+              child = [...child.children.values()][0]
+              label += '/' + child.name
+            }
+            const item = element('li')
+            if (child.file) {
+              const row = element('div', null, 'file-row'),
+                file = child.file
+              row.append(
+                element('code', label + (file.group ? ' (group)' : '')),
+                element('span', file.change, 'action'),
+                element('span', file.purpose, 'purpose')
+              )
+              item.append(row)
+            } else {
+              item.append(element('code', label + '/', 'folder'), branch(child))
+            }
+            list.append(item)
+          })
+          return list
+        }
+        const list = branch(tree)
+        list.className = 'file-tree'
+        parent.append(list)
+      }
+      if (!data.title || !data.summary)
+        throw Error('Fill report-data before rendering.')
+      document.title = data.title
+      const header = element('header'),
+        intro = element('div'),
+        metrics = element('div', null, 'metrics')
+      intro.append(element('h1', data.title), element('p', data.summary))
+      metric(metrics, 'Scale', data.metrics.scale)
+      metric(metrics, 'Complexity', data.metrics.complexity)
+      header.append(intro, metrics)
+      root.append(header)
+      const glossary = (data.glossary || []).filter(item => item.term)
+      if (glossary.length)
+        table(
+          section('Glossary'),
+          ['Term', 'Meaning'],
+          glossary.map(item => [item.term, item.meaning])
+        )
+      if (data.behavior?.summary || data.behavior?.rules?.length) {
+        const target = section('Proposed behavior', data.behavior.summary)
+        if (data.behavior.rules?.length) {
+          const list = element('ul')
+          data.behavior.rules.forEach(rule => list.append(element('li', rule)))
+          target.append(list)
+        }
+      }
+      const usages = (data.usage || []).filter(item => item.name)
+      if (usages.length) {
+        const target = section('Usage examples')
+        usages.forEach(item => {
+          const block = section(item.name, item.summary, target, 3)
+          if (item.code) {
+            const pre = element('pre')
+            pre.append(element('code', item.code))
+            block.append(pre)
+          }
+          if (item.mockup) {
+            const preview = element('div', null, 'mockup')
+            ;(item.mockup.fields || []).forEach(field => {
+              const label = element('label', field.label),
+                input = element('input')
+              input.value = field.value || ''
+              input.readOnly = true
+              label.append(input)
+              preview.append(label)
+            })
+            if (item.mockup.action) {
+              const button = element('button', item.mockup.action)
+              button.disabled = true
+              preview.append(button)
+            }
+            if (item.mockup.feedback)
+              preview.append(element('p', item.mockup.feedback))
+            block.append(preview)
+          }
+          if (item.result) block.append(element('p', item.result))
+        })
+      }
+      if (data.architecture?.summary || data.architecture?.diagram)
+        diagram(
+          section('Architecture', data.architecture.summary),
+          data.architecture.diagram
+        )
+      const databases = (data.databases || []).filter(item => item.name)
+      if (databases.length) {
+        const target = section('Database changes')
+        databases.forEach(item =>
+          table(
+            section(item.name, item.summary, target, 3),
+            ['attribute', 'change', 'description'],
+            item.attributes.map(row => [
+              row.attribute,
+              row.change,
+              row.description,
+            ])
+          )
+        )
+      }
+      const contracts = (data.contracts || []).filter(item => item.name)
+      if (contracts.length) {
+        const target = section('Contracts and data transfer')
+        contracts.forEach(item => {
+          const block = section(item.name, item.summary, target, 3)
+          table(
+            block,
+            ['Key', 'Value'],
+            item.fields.map(row => [row.key, row.value])
+          )
+          if (item.example) {
+            const pre = element('pre')
+            pre.append(element('code', item.example))
+            block.append(pre)
+          }
+        })
+      }
+      if (data.flows?.diagram)
+        diagram(section('Flows', data.flows.summary), data.flows.diagram)
+      const repositories = (data.repositories || []).filter(item => item.name)
+      if (repositories.length) {
+        const target = section('Files to change')
+        repositories.forEach(item =>
+          fileTree(section(item.name, item.summary, target, 3), item.files)
+        )
+      }
+      if (data.decisions?.length)
+        section('Decisions and assumptions', data.decisions.join(' '))
+      if (typeof data.conclusion !== 'string' || !data.conclusion.trim())
+        throw Error(
+          'Conclusion with a benefit-versus-cost assessment and implementation recommendation is required.'
+        )
+      section('Conclusion', data.conclusion).className = 'conclusion'
+      function diagnostics() {
+        const text = [],
+          walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+        while (walk.nextNode())
+          if (!walk.currentNode.parentElement.closest('svg, .sr-only'))
+            text.push(walk.currentNode.textContent)
+        root
+          .querySelectorAll('svg text')
+          .forEach(node => text.push(node.textContent))
+        root
+          .querySelectorAll('.mockup input')
+          .forEach(node => text.push(node.value))
+        const words = text
+          .join(' ')
+          .split(/\s+/u)
+          .filter(word => /[\p{L}\p{N}?]/u.test(word)).length
+        const diagramsFit = [...root.querySelectorAll('.diagram')].every(
+          node => node.scrollWidth <= node.clientWidth + 1
+        )
+        window.designCheck = {
+          visibleWords: words,
+          withinLimit: words <= 500,
+          diagrams: root.querySelectorAll('svg').length,
+          diagramsFit,
+        }
+        document.documentElement.dataset.reportReady = 'true'
+        console.info(
+          JSON.stringify({ implementationDesign: window.designCheck })
+        )
+        if (words > 500)
+          console.error(
+            'Report exceeds 500 visible words; increase abstraction.'
+          )
+        if (!diagramsFit)
+          console.error(
+            'Diagram exceeds report width; simplify or group nodes.'
+          )
+      }
+      diagnostics()
+    </script>
+  </body>
+</html>

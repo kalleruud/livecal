@@ -1,10 +1,16 @@
 import type { ChessPairings, ChessRound, ChessTournament } from './types.ts'
 
 /** Matches "| Boards 1-30" and "| Boards 31+" */
-const SECTION_SUFFIX = /\s*\|?\s*Boards\s+\d+\s*(?:[-–]\s*\d+|\+)/i
+const SECTION_SUFFIX = /\s*\|?\s*Boards\s+(\d+)\s*(?:[-–]\s*(\d+)|\+)/i
 
 /** Sections of one round may start a little apart */
 const START_TOLERANCE_MS = 30 * 60 * 1000
+
+/** Whether a board number belongs to this part of a split event */
+export function isBoardInSection(tourName: string, board: number): boolean {
+  const [, first, last] = SECTION_SUFFIX.exec(tourName) ?? []
+  return board >= Number(first ?? 1) && board <= Number(last ?? Infinity)
+}
 
 interface SectionRound {
   section: ChessTournament

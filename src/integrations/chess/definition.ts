@@ -7,6 +7,7 @@ import {
   tournamentsToEvents,
 } from './events.ts'
 import { FEDERATIONS } from './federations.ts'
+import { addFidePairings } from './fide-pairings.ts'
 import type { ChessPairings, ChessParams, ChessTournament } from './types.ts'
 
 /** Pairings are published shortly before play, so look no further ahead. */
@@ -53,7 +54,7 @@ async function fetchData(params: ChessParams): Promise<ChessTournament[]> {
         pairings.set(round.id, await fetchPairings(tour, round))
       }
     }
-    tournaments.push({ tour, rounds, players, pairings })
+    tournaments.push(await addFidePairings({ tour, rounds, players, pairings }))
   }
 
   return tournaments

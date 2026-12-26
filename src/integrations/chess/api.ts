@@ -26,7 +26,7 @@ const REQUEST_TIMEOUT_MS = 15_000
 const PAUSE_MS = 60_000
 
 /** Schedules, pairings and clocks change during play */
-const LIVE_MAX_AGE_MS = 5 * 60 * 1000
+export const LIVE_MAX_AGE_MS = 5 * 60 * 1000
 /** Rounds starting this soon may already have pairings */
 const PAIRING_WINDOW_MS = 2 * 60 * 60 * 1000
 /** Results can arrive after the round is marked as finished */
@@ -135,7 +135,7 @@ async function fetchWithTimestamp(url: string): Promise<Response> {
 }
 
 /** Whether pairings, clocks or results may still change */
-function isLive({ startsAt, finishedAt }: ChessRound): boolean {
+export function isLive({ startsAt, finishedAt }: ChessRound): boolean {
   const now = Date.now()
   if (finishedAt) return now - finishedAt < RESULTS_WINDOW_MS
   if (!startsAt) return true

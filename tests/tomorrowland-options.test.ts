@@ -1,6 +1,10 @@
 import { describe, expect, test } from 'bun:test'
 import tomorrowlandIntegration from '../src/integrations/tomorrowland/definition.ts'
 
+/** The order used by the integration: "5napback" comes before "4444 OF A KIND" */
+const compareNames = (a: string, b: string) =>
+  a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' })
+
 describe('Tomorrowland Integration - Options Endpoint', () => {
   test('returns artist options for W1', async () => {
     const optionsRoute = tomorrowlandIntegration.routes.find(r =>
@@ -24,10 +28,10 @@ describe('Tomorrowland Integration - Options Endpoint', () => {
     expect(data.options).toBeDefined()
     expect(data.options.length).toBeGreaterThan(0)
 
-    // Should be sorted alphabetically
+    // Should be sorted by name
     for (let i = 1; i < data.options.length; i++) {
       const isOrdered =
-        data.options[i - 1].value.localeCompare(data.options[i].value) <= 0
+        compareNames(data.options[i - 1].value, data.options[i].value) <= 0
       expect(isOrdered).toBe(true)
     }
 
@@ -61,10 +65,10 @@ describe('Tomorrowland Integration - Options Endpoint', () => {
     expect(data.options).toBeDefined()
     expect(data.options.length).toBeGreaterThan(0)
 
-    // Should be sorted alphabetically
+    // Should be sorted by name
     for (let i = 1; i < data.options.length; i++) {
       const isOrdered =
-        data.options[i - 1].value.localeCompare(data.options[i].value) <= 0
+        compareNames(data.options[i - 1].value, data.options[i].value) <= 0
       expect(isOrdered).toBe(true)
     }
 

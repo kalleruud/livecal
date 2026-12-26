@@ -140,6 +140,13 @@ describe('multi-select UI state', () => {
     expect(html).toContain('optionsContainer.scrollTop = preservedScrollTop')
   })
 
+  test('keeps the loading state and search term until options arrive', async () => {
+    const html = await Bun.file('src/static/index.html').text()
+
+    expect(html).toContain('if (isLoading) return')
+    expect(html).toContain('renderDropdown(searchInput.value)')
+  })
+
   test('makes the entire selected chip removable', async () => {
     const html = await Bun.file('src/static/index.html').text()
 

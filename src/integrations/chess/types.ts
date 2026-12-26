@@ -52,13 +52,20 @@ export interface ChessGame {
 }
 
 export interface ChessRoundResponse {
-  games?: Omit<ChessGame, 'url'>[]
+  games?: Array<{
+    id: string
+    /** Missing until Lichess knows at least one of the players */
+    players?: Array<Omit<ChessPlayer, 'name'> & { name?: string | null }>
+    status?: string
+  }>
 }
 
 export interface ChessTournament extends ChessTourWithRounds {
   players: ChessPlayer[]
   /** Games by round ID. A round without published pairings has no games. */
   games: Map<string, ChessGame[]>
+  /** Merged rounds where some board sections still lack pairings */
+  incompleteRounds?: Set<string>
 }
 
 export interface ChessParams {

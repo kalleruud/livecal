@@ -106,14 +106,25 @@ export async function fetchGames(round: ChessRound): Promise<ChessGame[]> {
   const response = await requestInTurn<ChessRoundResponse>(
     `/api/broadcast/-/-/${round.id}`
   )
-  const games = (response.games ?? []).map(({ id, players, status }) => ({
-    id,
-    url: `${round.url}/${id}`,
-    players,
-    status,
-  }))
+  const games = (response.games ?? [])
+    // Boards without any known player are not published pairings
+    .filter(({ players }) => players?.some(player => player.name))
+    .map(({ id, players = [], status }) => ({
+      id,
+      url: `${round.url}/${id}`,
+      players: players.map(player => ({
+        ...player,
+        name: player.name || 'TBD',
+      })),
+      status,
+    }))
 
-  if (round.finishedAt && games.every(game => game.status !== '*')) {
+  // Results can arrive after the round is marked as finished
+  if (
+    round.finishedAt &&
+    games.length > 0 &&
+    games.every(game => game.status !== '*')
+  ) {
     finishedRounds.set(round.id, games)
   }
   return games

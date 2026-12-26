@@ -109,13 +109,25 @@ function roundToEvents(
   const matchingGames = games.filter(game =>
     game.players.some(player => matchesPlayer(player, params))
   )
-  const expected = tournament.players.filter(player =>
-    matchesPlayer(player, params)
+  const isPublished =
+    games.length > 0 && !tournament.incompleteRounds?.has(round.id)
+  const paired = new Set(
+    games.flatMap(game => game.players.map(player => player.fideId))
   )
+  const unpaired = isPublished
+    ? []
+    : tournament.players.filter(
+        player =>
+          matchesPlayer(player, params) &&
+          !(player.fideId && paired.has(player.fideId))
+      )
 
-  // The pairings are known, but nobody selected plays this round
-  if (games.length > 0 && matchingGames.length === 0) return []
-  if (games.length === 0 && hasPersonFilter(params) && expected.length === 0) {
+  // Nobody selected plays this round
+  if (
+    matchingGames.length === 0 &&
+    unpaired.length === 0 &&
+    (isPublished || hasPersonFilter(params))
+  ) {
     return []
   }
 
@@ -127,40 +139,45 @@ function roundToEvents(
   }
   const details = describeTour(tour, round)
 
-  if (params.groupBy === 'game' && matchingGames.length > 0) {
-    return matchingGames.map(game => ({
+  const createRoundEvent = (listedGames: ChessGame[]): IcsEvent => ({
+    ...common,
+    uid: `lichess-round-${round.id}`,
+    summary: `${round.finishedAt ? '✅' : '♟️'} ${tour.name} – ${round.name}`,
+    description: [
+      details,
+      listedGames.length > 0 &&
+        formatList(
+          'Games:',
+          listedGames.map(game => formatGame(game, describePlayer))
+        ),
+      !isPublished &&
+        formatList(
+          unpaired.length > 0
+            ? 'Pairings not published. Expected players:'
+            : 'Pairings not published.',
+          unpaired
+            .toSorted((a, b) => (b.rating ?? 0) - (a.rating ?? 0))
+            .map(describePlayer)
+        ),
+    ]
+      .filter(Boolean)
+      .join('\n\n'),
+    url: round.url,
+  })
+
+  if (params.groupBy === 'round') return [createRoundEvent(matchingGames)]
+
+  const gameEvents = matchingGames.map(
+    (game): IcsEvent => ({
       ...common,
       uid: `lichess-game-${game.id}`,
       summary: `${isFinished(game) ? '✅' : '♟️'} ${formatGame(game, shortName)}`,
       description: `${formatGame(game, describePlayer)}\n\n${details}`,
       url: game.url,
-    }))
-  }
-
-  const list =
-    matchingGames.length > 0
-      ? formatList(
-          'Games:',
-          matchingGames.map(game => formatGame(game, describePlayer))
-        )
-      : formatList(
-          expected.length > 0
-            ? 'Pairings not published. Expected players:'
-            : 'Pairings not published.',
-          expected
-            .toSorted((a, b) => (b.rating ?? 0) - (a.rating ?? 0))
-            .map(describePlayer)
-        )
-
-  return [
-    {
-      ...common,
-      uid: `lichess-round-${round.id}`,
-      summary: `${round.finishedAt ? '✅' : '♟️'} ${tour.name} – ${round.name}`,
-      description: `${details}\n\n${list}`,
-      url: round.url,
-    },
-  ]
+    })
+  )
+  const needsRoundEvent = gameEvents.length === 0 || unpaired.length > 0
+  return needsRoundEvent ? [...gameEvents, createRoundEvent([])] : gameEvents
 }
 
 /**

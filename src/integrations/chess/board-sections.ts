@@ -9,19 +9,36 @@ function mergeSections(sections: ChessTournament[]): ChessTournament {
   const [base, ...others] = sorted as [ChessTournament, ...ChessTournament[]]
 
   const games = new Map<string, ChessGame[]>()
+  const incompleteRounds = new Set<string>()
   const matchedRounds = new Set<string>()
   const rounds = base.rounds.map((round): ChessRound => {
-    const matches = others.flatMap(section =>
-      section.rounds
-        .filter(r => r.name === round.name && r.startsAt === round.startsAt)
-        .map(r => ({ round: r, games: section.games.get(r.id) ?? [] }))
+    const sectionRounds = [{ round, games: base.games.get(round.id) ?? [] }]
+    for (const section of others) {
+      // Start times can differ a little between sections
+      const sameName = section.rounds.filter(
+        r => r.name === round.name && !matchedRounds.has(r.id)
+      )
+      const match =
+        sameName.find(r => r.startsAt === round.startsAt) ?? sameName[0]
+      if (!match) continue
+      matchedRounds.add(match.id)
+      sectionRounds.push({
+        round: match,
+        games: section.games.get(match.id) ?? [],
+      })
+    }
+
+    games.set(
+      round.id,
+      sectionRounds.flatMap(section => section.games)
     )
-    for (const match of matches) matchedRounds.add(match.round.id)
-    games.set(round.id, [
-      ...(base.games.get(round.id) ?? []),
-      ...matches.flatMap(match => match.games),
-    ])
-    const allFinished = matches.every(match => match.round.finishedAt)
+    if (
+      sectionRounds.some(section => section.games.length === 0) &&
+      !sectionRounds.some(section => section.round.finishedAt)
+    ) {
+      incompleteRounds.add(round.id)
+    }
+    const allFinished = sectionRounds.every(s => s.round.finishedAt)
     return {
       ...round,
       finishedAt: allFinished ? round.finishedAt : undefined,
@@ -48,6 +65,7 @@ function mergeSections(sections: ChessTournament[]): ChessTournament {
     rounds,
     players: [...players.values()],
     games,
+    incompleteRounds,
   }
 }
 

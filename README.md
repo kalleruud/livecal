@@ -211,7 +211,7 @@ export const integrations = [
 | ---------------- | ---------------------- | -------------------------------------------------- |
 | `text`           | Text input             | `required`, `default`, `placeholder`, `validate`   |
 | `select`         | Single-select dropdown | `required`, `default`, `options`, `validate`       |
-| `checkbox`       | Boolean toggle         | `default`                                          |
+| `checkbox`       | Boolean toggle         | `default`, `legacyQuery`                           |
 | `dynamic-select` | Async multi-select     | `multiple`, `dependsOn`, `fetchOptions`, `options` |
 
 ### Framework Benefits

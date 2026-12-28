@@ -3,6 +3,7 @@ import {
   detectFinishedStart,
   detectLiveStart,
   type LiveStart,
+  measureGame,
 } from './start-times.ts'
 import type {
   ChessPairings,
@@ -161,17 +162,20 @@ export async function fetchPairings(
   const isNamed = (player: { name?: string | null }) => Boolean(player.name)
   const games = boards
     .filter(({ players }) => players?.some(isNamed))
-    .map(({ id, players = [], status }) => ({
-      id,
-      url: `${round.url}/${id}`,
-      players: players.map(({ name, title, rating, fideId, fed }) => ({
-        name: name || 'TBD',
-        title,
-        rating,
-        fideId,
-        fed,
-      })),
-      status,
+    .map(board => ({
+      id: board.id,
+      url: `${round.url}/${board.id}`,
+      players: (board.players ?? []).map(
+        ({ name, title, rating, fideId, fed }) => ({
+          name: name || 'TBD',
+          title,
+          rating,
+          fideId,
+          fed,
+        })
+      ),
+      status: board.status,
+      duration: measureGame(tour, round, board),
     }))
   const isEveryBoardNamed = boards.every(
     ({ players }) => players?.length && players.every(isNamed)

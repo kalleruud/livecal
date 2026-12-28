@@ -1,11 +1,19 @@
-import type { ChessTour, TimeControl } from './types.ts'
+import type { ChessRound, ChessTour, TimeControl } from './types.ts'
 
 const MINUTE = 60 * 1000
 
-const DEFAULT_DURATION: Record<TimeControl, number> = {
-  classical: 4 * 60 * MINUTE,
-  rapid: 60 * MINUTE,
-  blitz: 20 * MINUTE,
+/**
+ * Typical lengths, as a share of the time that both clocks give over 60 moves.
+ * Medians of about 4,000 games in 100 rounds on Lichess. A round lasts as long
+ * as its longest game. `minutes` per player is for unknown clocks.
+ */
+const TYPICAL: Record<
+  TimeControl,
+  { minutes: number; game: number; round: number }
+> = {
+  classical: { minutes: 120, game: 0.75, round: 1.07 },
+  rapid: { minutes: 25, game: 0.88, round: 1.24 },
+  blitz: { minutes: 5, game: 0.8, round: 1.1 },
 }
 
 const HOURS =
@@ -29,24 +37,41 @@ function normalize(text: string): string {
     })
 }
 
-/** Minutes per player without increments, and the increment in seconds */
-export function parseClock(
-  rawText: string
-): { minutes: number; increment: number } | undefined {
+export interface Clock {
+  /** Per player, without increments */
+  minutes: number
+  /** The parts of `minutes` that are added after move 40, 60 and so on */
+  laterMinutes?: number[]
+  /** Seconds per move */
+  increment: number
+  /** The first move with an increment, if not the first one */
+  incrementFrom?: number
+}
+
+export function parseClock(rawText: string): Clock | undefined {
   const text = normalize(rawText)
   const base = text.match(/^\D*(\d+)/)?.[1]
   if (!base) return undefined
 
   const extraPeriods = [
-    ...text.matchAll(/\+\s*(\d+)\s*(?:min|m\b|['’′](?!['’′]))/gi),
-  ].reduce((sum, match) => sum + Number(match[1]), 0)
+    ...text.matchAll(
+      /(?:\+|f\.b\.|followed by)\s*(\d+)\s*(?:min|m\b|['’′](?!['’′]))/gi
+    ),
+  ].map(match => Number(match[1]))
+  // A period can have its own "from move", but increments come last
+  const incrementFrom = [...text.matchAll(/from move (\d+)/gi)].at(-1)?.[1]
 
   const increment =
     text.match(/(?:\+|with)\s*(\d+)\s*(?:se[ck]|s\b|["”″])/i)?.[1] ??
     text.match(/\+\s*(\d+)\b(?!\s*(?:min|m\b|['’′](?!['’′])))/i)?.[1] ??
     0
 
-  return { minutes: Number(base) + extraPeriods, increment: Number(increment) }
+  return {
+    minutes: extraPeriods.reduce((sum, part) => sum + part, Number(base)),
+    laterMinutes: extraPeriods.length > 0 ? extraPeriods : undefined,
+    increment: Number(increment),
+    incrementFrom: incrementFrom ? Number(incrementFrom) : undefined,
+  }
 }
 
 /**
@@ -93,12 +118,28 @@ export function getTimeControls(tour: ChessTour): TimeControl[] {
   return [!label || label === 'standard' ? 'classical' : label]
 }
 
-/** Estimate how long a round lasts when both players use all their time. */
-export function estimateRoundDuration(tour: ChessTour): number {
-  const minutes = parseMinutesPerPlayer(tour.info?.tc ?? '')
-  if (minutes !== undefined) return 2 * minutes * MINUTE
+/** Tiebreaks are faster than the time control of the tournament. */
+export function isTiebreak({ name }: Pick<ChessRound, 'name'>): boolean {
+  return /tie[-\s]?break|armageddon|sudden death/i.test(name)
+}
 
-  return Math.max(
-    ...getTimeControls(tour).map(control => DEFAULT_DURATION[control])
-  )
+/**
+ * Estimate the length of a typical game, or of a round with many games.
+ * Without a round, tiebreaks are not considered.
+ */
+export function estimateDuration(
+  tour: ChessTour,
+  kind: 'game' | 'round',
+  round?: Pick<ChessRound, 'name'>
+): number {
+  const stated = parseMinutesPerPlayer(tour.info?.tc ?? '')
+  const estimates = getTimeControls(tour).map(control => {
+    const typical = TYPICAL[control]
+    return 2 * (stated ?? typical.minutes) * typical[kind]
+  })
+  const { rapid } = TYPICAL
+  const longest =
+    round && isTiebreak(round) ? 2 * rapid.minutes * rapid[kind] : Infinity
+  const minutes = Math.min(Math.max(...estimates), longest)
+  return Math.ceil(minutes / 5) * 5 * MINUTE
 }

@@ -33,6 +33,8 @@ export interface CheckboxParam {
   label: string
   default?: boolean
   description?: string
+  /** An older parameter that turns this on, so that subscriptions keep working */
+  legacyQuery?: { name: string; value: string }
 }
 
 /** Dynamic multi-select with async options loading */
@@ -128,7 +130,10 @@ export function parseParams<TParams>(
       case 'checkbox': {
         // Parse boolean: 'true', '1', or presence means true
         if (rawValue === undefined || rawValue === '') {
-          parsed[name] = def.default ?? false
+          const { legacyQuery } = def
+          parsed[name] =
+            (legacyQuery && raw[legacyQuery.name] === legacyQuery.value) ||
+            (def.default ?? false)
         } else {
           parsed[name] = rawValue === 'true' || rawValue === '1'
         }

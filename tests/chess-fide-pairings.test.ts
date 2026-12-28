@@ -251,14 +251,14 @@ describe('FIDE pairings in the calendar', () => {
   }
 
   test('fills in the opponent until Lichess has the game', async () => {
-    const early = await getCalendar('players=1503014&groupBy=game')
+    const early = await getCalendar('players=1503014&showGames=true')
     expect(early).toContain('SUMMARY:♟️ Carlsen – Suleymanli')
     expect(early).not.toContain('Pairings not published')
 
     games = [{ id: 'li1', players: [carlsen, suleymanli], status: '1-0' }]
     await invalidate(`chess-${LICHESS}/api/broadcast/-/-/${round.id}`)
     requested = []
-    const published = await getCalendar('players=1503014&groupBy=game')
+    const published = await getCalendar('players=1503014&showGames=true')
     expect(published).toContain('SUMMARY:✅ Carlsen 1-0 Suleymanli')
     expect(published.match(/BEGIN:VEVENT/g)).toHaveLength(1)
     expect(requested).not.toContain(FEED)
@@ -277,7 +277,7 @@ describe('FIDE pairings in the calendar', () => {
     rounds.unshift(previous)
     games = copied
 
-    const calendar = await getCalendar('players=1503014&groupBy=game')
+    const calendar = await getCalendar('players=1503014&showGames=true')
     expect(calendar.match(/SUMMARY:.*/g)).toEqual([
       'SUMMARY:♟️ Carlsen – Xiao',
       'SUMMARY:♟️ Carlsen – Suleymanli',
@@ -297,7 +297,7 @@ describe('FIDE pairings in the calendar', () => {
     // Round 96 was never read, and FIDE answers only for round 5
     rounds = [at('Round 4', -2), round, at('Round 96', 2)]
 
-    const calendar = await getCalendar('players=1503014&groupBy=game')
+    const calendar = await getCalendar('players=1503014&showGames=true')
     expect(calendar.match(/SUMMARY:.*/g)).toEqual([
       'SUMMARY:♟️ Carlsen – Xiao',
       'SUMMARY:♟️ Carlsen – Suleymanli',
@@ -337,7 +337,7 @@ describe('FIDE pairings in the calendar', () => {
     fide = () => new Response('', { status: 500 })
     // Not read before, so there is no earlier content to fall back on
     round.name = 'Round 9'
-    const calendar = await getCalendar('players=1503014&groupBy=game')
+    const calendar = await getCalendar('players=1503014&showGames=true')
     expect(calendar).toContain('Pairings not published')
   })
 
@@ -346,7 +346,7 @@ describe('FIDE pairings in the calendar', () => {
     const pairings = await fetchFidePairings(topTour, round, players)
     if (!pairings) throw new Error('No pairings')
 
-    const params: ChessParams = { groupBy: 'game', players: ['25059530'] }
+    const params: ChessParams = { showGames: true, players: ['25059530'] }
     const events = tournamentsToEvents(
       [
         {

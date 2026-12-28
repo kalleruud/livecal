@@ -1,7 +1,5 @@
 export type TimeControl = 'classical' | 'rapid' | 'blitz'
 
-export type GroupBy = 'round' | 'game'
-
 /** Tournament ("broadcast") as returned by the Lichess API */
 export interface ChessTour {
   id: string
@@ -51,6 +49,8 @@ export interface ChessGame {
   players: ChessPlayer[]
   /** "*" until the game ends, then "1-0", "0-1" or "½-½" */
   status?: string
+  /** Real length of a finished game in milliseconds, if the clocks tell */
+  duration?: number
 }
 
 /** A game as returned by the Lichess API */
@@ -94,5 +94,6 @@ export interface ChessParams {
   nationalities?: string[]
   /** FIDE IDs */
   players?: string[]
-  groupBy: GroupBy
+  /** One event per game once pairings exist, instead of one per round */
+  showGames?: boolean
 }

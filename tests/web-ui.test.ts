@@ -64,13 +64,13 @@ describe('filters', () => {
     }
 
     expect(buildQuery(chess.paramMetadata, filters)).toBe(
-      '?groupBy=round&nationalities=NOR%2CIND'
+      '?nationalities=NOR%2CIND'
     )
   })
 
   test('saved filters survive, but values that no longer fit are dropped', () => {
     const saved = {
-      groupBy: 'tournament',
+      showGames: 'game',
       timeControls: 'rapid',
       nationalities: [NORWAY],
       players: [{ value: 1503014 }],
@@ -78,7 +78,7 @@ describe('filters', () => {
     }
 
     expect(restoreFilters(chess.paramMetadata, saved)).toEqual({
-      groupBy: 'round',
+      showGames: false,
       timeControls: [],
       nationalities: [NORWAY],
       players: [],

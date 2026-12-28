@@ -9,7 +9,7 @@ Fetches over-the-board tournaments from the [Lichess Broadcast API](https://lich
 ## Features
 
 - Covers the two highest Lichess tiers (4 and 5): world championships, elite events, strong opens and national leagues
-- One event per round or one per game
+- One event per round, or per game once the games are announced
 - Filters by time control, nationality and player
 - Results are added as games finish, and finished rounds or games are marked with ✅
 
@@ -17,16 +17,18 @@ Fetches over-the-board tournaments from the [Lichess Broadcast API](https://lich
 
 All parameters are optional. Separate multiple values with commas.
 
-| Parameter       | Type   | Default | Description                                          |
-| --------------- | ------ | ------- | ---------------------------------------------------- |
-| `groupBy`       | string | `round` | `round` or `game`                                    |
-| `timeControls`  | list   | all     | `classical`, `rapid`, `blitz`                        |
-| `nationalities` | list   | all     | FIDE federation codes, e.g. `NOR`                    |
-| `players`       | list   | all     | [FIDE IDs](https://ratings.fide.com), e.g. `1503014` |
+| Parameter       | Type | Default | Description                                          |
+| --------------- | ---- | ------- | ---------------------------------------------------- |
+| `showGames`     | bool | `false` | Replace each round with its games once announced     |
+| `timeControls`  | list | all     | `classical`, `rapid`, `blitz`                        |
+| `nationalities` | list | all     | FIDE federation codes, e.g. `NOR`                    |
+| `players`       | list | all     | [FIDE IDs](https://ratings.fide.com), e.g. `1503014` |
 
 `nationalities` and `players` add together: a game matches when either player has a selected nationality **or** is a selected player. `timeControls` then narrows the result.
 
-> **Note:** `groupBy=game` without a nationality or player creates an event for every game, which can be thousands.
+> **Note:** `showGames=true` without a nationality or player creates an event for every game, which can be thousands.
+
+The older `groupBy=game` still works and means `showGames=true`.
 
 ### Example Requests
 
@@ -34,23 +36,31 @@ All parameters are optional. Separate multiple values with commas.
 # Every round with a Norwegian player, plus Caruana
 curl "http://localhost:6699/api/chess/calendar.ics?nationalities=NOR&players=2020009"
 
-# One event per Carlsen game, rapid and blitz only
-curl "http://localhost:6699/api/chess/calendar.ics?players=1503014&timeControls=rapid,blitz&groupBy=game"
+# Carlsen's games, rapid and blitz only
+curl "http://localhost:6699/api/chess/calendar.ics?players=1503014&timeControls=rapid,blitz&showGames=true"
 ```
 
 ## Behavior
 
-- **Pairings** are often published only an hour or so before play. Until then, the round event lists the expected players. This also applies to `groupBy=game`, where game events replace the round event once pairings exist.
-- **Early pairings** come from FIDE's result pages when Lichess has no games for a round yet, or only placeholders. They cover the Swiss rounds of the World Rapid & Blitz Championships 2026, not the knockouts. Lichess takes over as soon as it publishes the round, which replaces the events when `groupBy=game`. Players are matched by name, and the round event stays for anyone whose name does not match.
+- **Pairings** are often published only an hour or so before play. Until then, the round event lists the expected players. With `showGames`, the games replace the round as soon as a matching game is announced, even if other selected players still wait for theirs.
+- **Early pairings** come from FIDE's result pages when Lichess has no games for a round yet, or only placeholders. They cover the Swiss rounds of the World Rapid & Blitz Championships 2026, not the knockouts. Lichess takes over as soon as it publishes the round, which replaces the events when `showGames` is on. Players are matched by name. Someone whose name does not match is listed in the round event, but has no game event.
 - **Rounds are skipped** when they have no start time, or when the pairings show that nobody selected is playing.
-- **Upcoming tournaments** cannot match a nationality or player until Lichess publishes the participants. The player list in the web UI has the same limit.
-- **Split events** are merged. Lichess publishes large events as separate board ranges, such as "Boards 1-30" and "Boards 31+", and may list the same player in both. If only some sections have pairings, the round event stays for the players still waiting for one.
+- **Upcoming tournaments** are often published before their participants. Until those are known, all rounds are included, whatever the nationality or player filter. Rounds without a match then disappear. The player list in the web UI only has published participants.
+- **Split events** are merged. Lichess publishes large events as separate board ranges, such as "Boards 1-30" and "Boards 31+", and may list the same player in both. If only some sections have pairings, the round event lists the players still waiting for one.
 - **Finished tournaments** disappear from the calendar, because Lichess only lists active ones.
 - **Placeholder pairings** are ignored. Organisers sometimes fill the next round with a copy of the current one until the real pairings are ready.
 - **Late rounds** are moved in rapid and blitz events. Lichess only publishes the planned start, so the real one is calculated from the clocks: backwards from now for games in progress, or from the end of the round for the longest game. This needs clocks and a clear time control, and one game per player in the round. A delay of 5 minutes or more carries over to the remaining rounds of the session, and the description says how late the round is. Classical events keep the planned time.
 - **Planned times** come from Lichess and can include the broadcast delay, typically 2 to 15 minutes after the official start.
 - **Updates:** the schedule, and rounds that are in progress, start within two hours or still lack results, are fetched again after 5 minutes. Everything else follows the server's cache schedule (`CACHE_CRON`, hourly by default). Your calendar app decides how often it asks for updates. Results of finished rounds are kept in memory until restart, so later corrections do not show.
-- **End times** are estimates from the time control, and never pass the start of the next round.
+- **End times** of finished games and rounds show the time really spent, taken from the clocks. A round lasts as long as its longest game or match, and is finished once every game has a result. If most games lack clocks, the time when Lichess closed the round is used, unless that is implausibly late. This also applies to tiebreaks, because their time control is unknown.
+- **Expected end times** come from the time control and never pass the start of the next round. Games get the median length and rounds the median of the longest game, measured on about 4,000 games:
+
+| Time control   | Game     | Round    |
+| -------------- | -------- | -------- |
+| 90+30, then 30 | 3 h 45 m | 5 h 25 m |
+| 90+30          | 3 h      | 4 h 20 m |
+| 15+10          | 45 m     | 1 h 5 m  |
+| 3+2            | 10 m     | 15 m     |
 
 ### Time Control
 

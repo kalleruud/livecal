@@ -1,7 +1,6 @@
 import { createIntegration } from '../framework/index.ts'
 import { fetchPairings, fetchPlayers, fetchTournaments } from './api.ts'
 import {
-  hasPersonFilter,
   matchesPlayer,
   matchesTimeControl,
   tournamentsToEvents,
@@ -41,8 +40,9 @@ async function fetchData(params: ChessParams): Promise<ChessTournament[]> {
     if (!matchesTimeControl(tour, params)) continue
 
     const players = await fetchPlayers(tour.id)
+    // Rounds are published before the contestants, so keep those without any
     if (
-      hasPersonFilter(params) &&
+      players.length > 0 &&
       !players.some(player => matchesPlayer(player, params))
     ) {
       continue
@@ -65,7 +65,7 @@ export default createIntegration<ChessTournament[], ChessParams>(
     id: 'chess',
     name: 'Chess',
     description:
-      'An event is included when a nationality or a player matches. Players appear once Lichess publishes them.',
+      'An event is included when a nationality or a player matches. Rounds are always included until Lichess publishes the players.',
     tagline: 'Tournament rounds and games',
     color: '#ffb92e',
 
@@ -77,15 +77,12 @@ export default createIntegration<ChessTournament[], ChessParams>(
     endpoint: 'calendar.ics',
 
     params: {
-      groupBy: {
-        type: 'select',
-        label: 'One event per',
-        default: 'round',
-        description: 'Games replace the round once pairings are published.',
-        options: [
-          { value: 'round', label: 'Round' },
-          { value: 'game', label: 'Game' },
-        ],
+      showGames: {
+        type: 'checkbox',
+        label: 'Show individual games',
+        default: false,
+        description: 'Games replace their round as soon as they are announced.',
+        legacyQuery: { name: 'groupBy', value: 'game' },
       },
       timeControls: {
         type: 'dynamic-select',

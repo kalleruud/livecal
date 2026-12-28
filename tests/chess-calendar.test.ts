@@ -4,7 +4,7 @@ import { fetchPairings, resetState } from '../src/integrations/chess/api.ts'
 import chessIntegration from '../src/integrations/chess/definition.ts'
 import { tournamentsToEvents } from '../src/integrations/chess/events.ts'
 import {
-  estimateRoundDuration,
+  estimateDuration,
   getTimeControls,
 } from '../src/integrations/chess/time-control.ts'
 import type {
@@ -16,7 +16,8 @@ import type {
 } from '../src/integrations/chess/types.ts'
 import { invalidate } from '../src/server/cache.ts'
 
-const HOUR = 60 * 60 * 1000
+const MINUTE = 60 * 1000
+const HOUR = 60 * MINUTE
 const START = Date.UTC(2026, 11, 26, 11, 5)
 
 const carlsen: ChessPlayer = {
@@ -99,7 +100,7 @@ function eventsFor(
   params: Partial<ChessParams> = {},
   tournament = makeTournament()
 ) {
-  return tournamentsToEvents([tournament], { groupBy: 'round', ...params })
+  return tournamentsToEvents([tournament], params)
 }
 
 describe('chess time controls', () => {
@@ -146,14 +147,26 @@ describe('chess time controls', () => {
     ])
   })
 
-  test('estimates the duration from both clocks', () => {
-    expect(estimateRoundDuration(makeTour('90 min + 30 sec / move'))).toBe(
-      4 * HOUR
-    )
-    expect(
-      estimateRoundDuration(makeTour('90 min / 40 moves + 30 min + 30 sec'))
-    ).toBe(5 * HOUR)
-    expect(estimateRoundDuration(makeTour('1h30 + 30s'))).toBe(4 * HOUR)
+  test.each([
+    ['3 min + 2 sec / move', 10, 15],
+    ['5+3', 15, 20],
+    ['15 min + 10 sec / move', 45, 65],
+    ['1h30 + 30s', 180, 260],
+    ['90 min / 40 moves + 30 min + 30 sec', 225, 325],
+    ['40 moves in 90 min f.b. 30 minutes with 30 seconds added', 225, 325],
+    ['Rapid', 45, 65],
+    ['25 min + 10 sec (Rapid), 5+3 (Blitz)', 65, 90],
+  ])('expects games of %s to take %i min and rounds %i', (tc, game, round) => {
+    const tour = makeTour(tc)
+    expect(estimateDuration(tour, 'game')).toBe(game * MINUTE)
+    expect(estimateDuration(tour, 'round')).toBe(round * MINUTE)
+  })
+
+  test('expects tiebreaks to be fast', () => {
+    const estimate = (tc: string) =>
+      estimateDuration(makeTour(tc), 'round', { name: 'Finals | Tiebreaks' })
+    expect(estimate('90 min + 30 sec')).toBe(65 * MINUTE)
+    expect(estimate('3 min + 2 sec')).toBe(15 * MINUTE)
   })
 })
 
@@ -168,7 +181,7 @@ describe('chess events per round', () => {
       location: 'Istanbul, Türkiye',
       url: 'https://l.org/r1',
       start: { date: new Date(START) },
-      end: { date: new Date(START + 50 * 60 * 1000) },
+      end: { date: new Date(START + 65 * MINUTE) },
     })
     expect(events[0]?.description).toContain(
       'GM Carlsen, Magnus (NOR, 2804) – GM Yuffa, Daniil (ESP, 2577)'
@@ -205,11 +218,15 @@ describe('chess events per round', () => {
     expect(events.map(event => event.uid)).toEqual(['lichess-round-r2'])
   })
 
-  test('without a player list, only the unfiltered calendar shows rounds', () => {
-    const tournament = makeTournament({ players: [], games: new Map() })
+  test('shows rounds until the contestants are published', () => {
+    const unknown = makeTournament({ players: [], games: new Map() })
+    const known = makeTournament({ players: [caruana], games: new Map() })
 
-    expect(eventsFor({}, tournament)).toHaveLength(2)
-    expect(eventsFor({ nationalities: ['NOR'] }, tournament)).toEqual([])
+    for (const showGames of [false, true]) {
+      const params = { showGames, nationalities: ['NOR'] }
+      expect(eventsFor(params, unknown)).toHaveLength(2)
+      expect(eventsFor(params, known)).toEqual([])
+    }
   })
 
   test('skips rounds without a start time', () => {
@@ -222,9 +239,13 @@ describe('chess events per round', () => {
   test('never ends after the next round starts', () => {
     const tournament = makeTournament({ tour: makeTour('90 min + 30 sec') })
     const [first, second] = eventsFor({}, tournament)
+    const [game] = eventsFor({ showGames: true }, tournament)
 
     expect(first?.end).toEqual({ date: new Date(START + 2 * HOUR) })
-    expect(second?.end).toEqual({ date: new Date(START + 6 * HOUR) })
+    expect(game?.end).toEqual({ date: new Date(START + 2 * HOUR) })
+    expect(second?.end).toEqual({
+      date: new Date(START + 2 * HOUR + 260 * MINUTE),
+    })
   })
 
   test('marks finished rounds and shows results', () => {
@@ -257,20 +278,117 @@ describe('chess events per round', () => {
   })
 })
 
+describe('length of finished chess events', () => {
+  const finish = (
+    finishedAfter: number | undefined,
+    durations: Array<number | undefined>
+  ) =>
+    makeTournament({
+      rounds: [
+        {
+          id: 'r1',
+          name: 'Round 1',
+          url: 'https://l.org/r1',
+          startsAt: START,
+          finishedAt: finishedAfter && START + finishedAfter * MINUTE,
+        },
+      ],
+      players: [],
+      games: new Map([
+        [
+          'r1',
+          durations.map((minutes, i) => ({
+            id: `g${i}`,
+            url: '',
+            players: [{ name: `White ${i}` }, { name: `Black ${i}` }],
+            status: '1-0',
+            duration: minutes && minutes * MINUTE,
+          })),
+        ],
+      ]),
+    })
+  const lengths = (tournament: ChessTournament, showGames = false) =>
+    eventsFor({ showGames }, tournament).map(
+      ({ start, end }) =>
+        ((end?.date.getTime() ?? 0) - start.date.getTime()) / MINUTE
+    )
+
+  test('each game lasts as long as it was played', () => {
+    expect(lengths(finish(82, [12, 58]), true)).toEqual([12, 58])
+    // The round is still in progress
+    expect(lengths(finish(undefined, [12, undefined]), true)).toEqual([12, 45])
+  })
+
+  test('the round lasts as long as its longest game', () => {
+    expect(lengths(finish(82, [12, 58]))).toEqual([58])
+    // Lichess closed the round a day late
+    expect(lengths(finish(24 * 60, [12, 58]))).toEqual([58])
+  })
+
+  test('a round is over when all results are in, before Lichess closes it', () => {
+    const finished = finish(undefined, [12, 58])
+    expect(lengths(finished)).toEqual([58])
+    expect(eventsFor({}, finished)[0]?.summary).toStartWith('✅')
+
+    const [pairings] = finished.pairings.values()
+    pairings?.games.push({ ...game1, status: '*' })
+    expect(lengths(finished)).toEqual([65])
+    expect(eventsFor({}, finished)[0]?.summary).toStartWith('♟️')
+  })
+
+  test('adds up the games of a match, but not a duplicated game', () => {
+    const repeat = (durations: number[], pairCount: number) => {
+      const tournament = finish(130, durations)
+      for (const { games } of tournament.pairings.values()) {
+        games.forEach((game, i) => {
+          game.players = [{ name: `A${i % pairCount}` }, { name: 'B' }]
+          if (i >= pairCount) game.players.reverse()
+        })
+      }
+      return lengths(tournament)
+    }
+    expect(repeat([40, 30, 50, 20], 2)).toEqual([90])
+    expect(repeat([40, 30, 20, 40], 3)).toEqual([40])
+  })
+
+  test('uses the end of the round when most games lack clocks', () => {
+    expect(lengths(finish(82, [12, undefined, undefined]))).toEqual([82])
+    // Closed too late to tell anything
+    expect(lengths(finish(300, [undefined]))).toEqual([65])
+  })
+
+  test('nothing lasts longer than its round', () => {
+    expect(lengths(finish(40, [undefined, 50]), true)).toEqual([40, 40])
+    expect(lengths(finish(40, [50]))).toEqual([40])
+  })
+})
+
 describe('chess partial pairings', () => {
   const tournament = makeTournament({
     pairings: new Map([['r1', { games: [game2], isComplete: false }]]),
   })
 
-  test.each(['round', 'game'] as const)(
-    'keeps the round for unpaired players when grouped by %s',
-    groupBy => {
-      const events = eventsFor({ groupBy, players: ['1503014'] }, tournament)
+  test.each([false, true])(
+    'keeps the round until a selected game is announced (showGames: %p)',
+    showGames => {
+      const events = eventsFor({ showGames, players: ['1503014'] }, tournament)
 
       expect(events[0]?.uid).toBe('lichess-round-r1')
       expect(events[0]?.description).toContain('Expected players:\nGM Carlsen')
     }
   )
+
+  test('replaces the round once any selected game is announced', () => {
+    const events = eventsFor(
+      { showGames: true, players: ['1503014', '2020009'] },
+      tournament
+    )
+
+    expect(events.map(event => event.uid)).toEqual([
+      'lichess-game-g2',
+      'lichess-round-r2',
+    ])
+  })
 })
 
 test('omits the pairing notice when all selected players are paired', () => {
@@ -286,7 +404,7 @@ test('omits the pairing notice when all selected players are paired', () => {
 describe('chess placeholder pairings', () => {
   const getUids = (nextGames: ChessGame[], nextStatus = '*') =>
     eventsFor(
-      { groupBy: 'game' },
+      { showGames: true },
       makeTournament({
         games: new Map([
           ['r1', [game1, game2]],
@@ -321,7 +439,7 @@ describe('chess placeholder pairings', () => {
 
 describe('chess events per game', () => {
   test('creates one event per matching game', () => {
-    const events = eventsFor({ groupBy: 'game', nationalities: ['NOR', 'USA'] })
+    const events = eventsFor({ showGames: true, nationalities: ['NOR', 'USA'] })
 
     expect(events.map(event => event.uid)).toEqual([
       'lichess-game-g1',
@@ -337,7 +455,7 @@ describe('chess events per game', () => {
   })
 
   test('excludes other games in the round', () => {
-    const events = eventsFor({ groupBy: 'game', players: ['1503014'] })
+    const events = eventsFor({ showGames: true, players: ['1503014'] })
 
     expect(events.map(event => event.uid)).toEqual([
       'lichess-game-g1',
@@ -350,7 +468,7 @@ describe('chess events per game', () => {
       games: new Map([['r1', [{ ...game1, status: '1-0' }]]]),
     })
 
-    expect(eventsFor({ groupBy: 'game' }, tournament)[0]?.summary).toBe(
+    expect(eventsFor({ showGames: true }, tournament)[0]?.summary).toBe(
       '✅ Carlsen 1-0 Yuffa'
     )
   })
@@ -360,13 +478,13 @@ describe('chess events per game', () => {
       version: '2.0',
       prodId: '-//Livecal//Chess//EN',
       name: 'Chess',
-      events: eventsFor({ groupBy: 'game', players: ['1503014'] }),
+      events: eventsFor({ showGames: true, players: ['1503014'] }),
     })
 
     expect(ics).toContain('UID:lichess-game-g1')
     expect(ics).toContain('SUMMARY:♟️ Carlsen – Yuffa')
     expect(ics).toContain('DTSTART:20261226T110500Z')
-    expect(ics).toContain('DTEND:20261226T115500Z')
+    expect(ics).toContain('DTEND:20261226T115000Z')
   })
 })
 
@@ -398,7 +516,6 @@ describe('chess board sections', () => {
 
   test('shows each round once with games and players from all sections', () => {
     const events = tournamentsToEvents([top, rest], {
-      groupBy: 'round',
       players: ['1503014'],
     })
 
@@ -414,12 +531,10 @@ describe('chess board sections', () => {
     const uids = [
       [top, rest],
       [rest, top],
-    ].map(sections =>
-      tournamentsToEvents(sections, { groupBy: 'round' }).map(e => e.uid)
-    )
+    ].map(sections => tournamentsToEvents(sections, {}).map(e => e.uid))
     expect(uids[0]).toEqual(uids[1] as string[])
 
-    const games = tournamentsToEvents([top, rest], { groupBy: 'game' })
+    const games = tournamentsToEvents([top, rest], { showGames: true })
     expect(games.find(e => e.uid === 'lichess-game-g1')?.url).toBe(
       'https://l.org/r1/g1'
     )
@@ -438,40 +553,29 @@ describe('chess board sections', () => {
         },
       ],
     }
-    expect(
-      tournamentsToEvents([top, extra], { groupBy: 'round' })
-    ).toHaveLength(3)
-    expect(
-      tournamentsToEvents([extra, top], { groupBy: 'round' })
-    ).toHaveLength(3)
+    expect(tournamentsToEvents([top, extra], {})).toHaveLength(3)
+    expect(tournamentsToEvents([extra, top], {})).toHaveLength(3)
   })
 
-  test.each(['round', 'game'] as const)(
-    'keeps players of an unpublished section when grouped by %s',
-    groupBy => {
-      const unpublished = makeSection('b', 'Boards 1-30', [])
-      const events = tournamentsToEvents([unpublished, rest], {
-        groupBy,
-        players: ['1503014', '2020009'],
-      })
-      const round1 = events.find(e => e.uid === 'lichess-round-a1')
+  test('lists players of an unpublished section in the round', () => {
+    const unpublished = makeSection('b', 'Boards 1-30', [])
+    const events = tournamentsToEvents([unpublished, rest], {
+      players: ['1503014', '2020009'],
+    })
+    const round1 = events.find(e => e.uid === 'lichess-round-a1')
 
-      expect(round1?.description).toContain('Expected players:\nGM Carlsen')
-      expect(round1?.description?.split('Expected players')[1]).not.toContain(
-        'Caruana'
-      )
-      expect(events.some(e => e.uid === 'lichess-game-g2')).toBe(
-        groupBy === 'game'
-      )
-    }
-  )
+    expect(round1?.description).toContain('Expected players:\nGM Carlsen')
+    expect(round1?.description?.split('Expected players')[1]).not.toContain(
+      'Caruana'
+    )
+  })
 
   test('merges a round that the first section lacks', () => {
     const [round1] = rest.rounds
     const first = { ...rest, rounds: [round1!] }
     const events = tournamentsToEvents(
       [first, top, makeSection('c', 'Boards 61+', [])],
-      { groupBy: 'round', players: ['1503014'] }
+      { players: ['1503014'] }
     )
 
     expect(events.map(event => event.uid)).toEqual([
@@ -484,7 +588,6 @@ describe('chess board sections', () => {
     const lower = { ...rest, rounds: rest.rounds.slice(1) }
     const upper = makeSection('b', 'Boards 1-30', [game2])
     const events = tournamentsToEvents([lower, upper], {
-      groupBy: 'round',
       players: ['1503014'],
     })
 
@@ -496,7 +599,7 @@ describe('chess board sections', () => {
       ...rest,
       rounds: rest.rounds.map(r => ({ ...r, startsAt: undefined })),
     }
-    const [event] = tournamentsToEvents([untimed, top], { groupBy: 'round' })
+    const [event] = tournamentsToEvents([untimed, top], {})
     expect(event?.start).toEqual({ date: new Date(START) })
 
     const nextDay = {
@@ -506,9 +609,7 @@ describe('chess board sections', () => {
         startsAt: (r.startsAt ?? 0) + 24 * HOUR,
       })),
     }
-    expect(
-      tournamentsToEvents([top, nextDay], { groupBy: 'round' })
-    ).toHaveLength(4)
+    expect(tournamentsToEvents([top, nextDay], {})).toHaveLength(4)
   })
 
   test('merges rounds whose start times differ slightly', () => {
@@ -516,16 +617,12 @@ describe('chess board sections', () => {
       ...rest,
       rounds: rest.rounds.map(r => ({ ...r, startsAt: (r.startsAt ?? 0) + 1 })),
     }
-    expect(
-      tournamentsToEvents([top, delayed], { groupBy: 'round' })
-    ).toHaveLength(2)
+    expect(tournamentsToEvents([top, delayed], {})).toHaveLength(2)
   })
 
   test('does not merge different tournaments', () => {
     const women = makeSection('c', 'Women', [])
-    expect(
-      tournamentsToEvents([top, women], { groupBy: 'round' })
-    ).toHaveLength(4)
+    expect(tournamentsToEvents([top, women], {})).toHaveLength(4)
   })
 })
 
@@ -657,7 +754,7 @@ describe('chess endpoints', () => {
 
   test('requests only high tiers and nearby pairings, one at a time', async () => {
     const calls = await Promise.all([
-      call('/api/chess/calendar.ics?players=1503014&groupBy=game'),
+      call('/api/chess/calendar.ics?players=1503014&showGames=true'),
       call('/api/chess/calendar.ics?players=1503014'),
     ])
 
@@ -687,8 +784,36 @@ describe('chess endpoints', () => {
     expect(requested.filter(path => path === roundPath)).toHaveLength(1)
   })
 
+  test('shows rounds by default and keeps old subscriptions per game', async () => {
+    const getSummary = async (query: string) => {
+      const response = await call(`/api/chess/calendar.ics?${query}`)
+      return /SUMMARY:.*/.exec(await response.text())?.[0]
+    }
+    const round = 'SUMMARY:♟️ World Rapid | Open – Round 1'
+    const game = 'SUMMARY:♟️ Carlsen – Yuffa'
+
+    expect(await getSummary('')).toBe(round)
+    expect(await getSummary('groupBy=round')).toBe(round)
+    expect(await getSummary('showGames=true')).toBe(game)
+    expect(await getSummary('groupBy=game')).toBe(game)
+    expect(await getSummary('groupBy=game&showGames=false')).toBe(round)
+  })
+
+  test('filters on players only once they are published', async () => {
+    const path = '/api/chess/calendar.ics?nationalities=USA'
+    expect(await (await call(path)).text()).not.toContain('BEGIN:VEVENT')
+
+    const playersPath = Object.keys(responses).find(p => p.endsWith('/players'))
+    const roundPath = Object.keys(responses).find(p => p.includes('/-/-/'))
+    responses[playersPath as string] = () => Response.json([])
+    responses[roundPath as string] = () => Response.json({ games: [] })
+    await invalidate(`chess-https://lichess.org${playersPath}`)
+    const calendar = await (await call(path)).text()
+    expect(calendar).toContain('Round 1')
+    expect(calendar).toContain('Round 2')
+  })
+
   test('rejects unknown parameter values', async () => {
-    expect((await call('/api/chess/calendar.ics?groupBy=day')).status).toBe(400)
     expect(
       (await call('/api/chess/calendar.ics?timeControls=bullet')).status
     ).toBe(400)

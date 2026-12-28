@@ -4,6 +4,7 @@ import { tournamentsToEvents } from '../src/integrations/chess/events.ts'
 import {
   detectFinishedStart,
   detectLiveStart,
+  measureGame,
 } from '../src/integrations/chess/start-times.ts'
 import { parseClock } from '../src/integrations/chess/time-control.ts'
 import type {
@@ -144,10 +145,12 @@ describe('detecting the real start of a round', () => {
     expect(parseClock('Tiebreak 15+10')).toEqual(expected)
     expect(parseClock('90 min + 30 min + 30 sec')).toEqual({
       minutes: 120,
+      laterMinutes: [30],
       increment: 30,
     })
     expect(parseClock('90 min + 30 min')).toEqual({
       minutes: 120,
+      laterMinutes: [30],
       increment: 0,
     })
   })
@@ -155,6 +158,103 @@ describe('detecting the real start of a round', () => {
   test('leaves classical events alone', () => {
     const tour = makeTour('90 min + 30 sec / move')
     expect(detectLiveStart(tour, [liveBoard], now)).toBeUndefined()
+  })
+})
+
+describe('measuring finished games', () => {
+  const makeBoard = (fenEnd: string, clockMinutes: number): ChessBoard => ({
+    id: 'x',
+    fen: `8/8/8/8/8/8/8/8 ${fenEnd}`,
+    players: ['A', 'B'].map(name => ({ name, clock: clockMinutes * 6000 })),
+    status: '1-0',
+  })
+
+  const measure = (board: ChessBoard, tc?: string, name = 'Round 1') =>
+    measureGame(makeTour(tc), makeRound(name, at('12:00:00')), board)
+
+  test('takes the time from the clocks', () => {
+    // 2 × 15 min + 72 × 10 sec - 118 sec, rounded up
+    expect(measure(finishedBoard)).toBe(41 * MINUTE)
+  })
+
+  test('counts the second period only after move 40', () => {
+    const tc = '90 min / 40 moves + 30 min + 30 sec / move'
+    // 20 moves each: 90 + 10 min given, 40 min left
+    expect(measure(makeBoard('w - - 0 21', 40), tc)).toBe(120 * MINUTE)
+    // 40 moves each: 90 + 30 + 20 min given, 40 min left
+    expect(measure(makeBoard('w - - 0 41', 40), tc)).toBe(200 * MINUTE)
+    // Only White has completed 40 moves
+    expect(measure(makeBoard('b - - 0 40', 40), tc)).toBe(170 * MINUTE)
+  })
+
+  test('expects clocks to add the second period a little late', () => {
+    const tc = '90 min / 40 moves + 30 min + 30 sec / move'
+    // 40 moves each: 90 + 20 min given, 2 min left
+    expect(measure(makeBoard('w - - 0 41', 2), tc)).toBe(216 * MINUTE)
+    // 44 moves each: 120 + 22 min given, 2 min left
+    expect(measure(makeBoard('w - - 0 45', 2), tc)).toBe(280 * MINUTE)
+  })
+
+  test('adds a third period after move 60', () => {
+    const tc =
+      '100 min / 40 moves + 50 min / 20 moves + 15 min / rest + 30 sec / move'
+    // 100 + 50 + 25 min given, 20 min left
+    expect(measure(makeBoard('w - - 0 51', 20), tc)).toBe(310 * MINUTE)
+    // 100 + 50 + 15 + 30 min given, 20 min left
+    expect(measure(makeBoard('w - - 0 61', 20), tc)).toBe(350 * MINUTE)
+  })
+
+  test('counts increments from the move where they begin', () => {
+    const tc = '120 min / 40 moves + 30 min + 30 sec / move from move 41'
+    expect(measure(makeBoard('w - - 0 31', 40), tc)).toBe(160 * MINUTE)
+    // 10 increments each
+    expect(measure(makeBoard('w - - 0 51', 20), tc)).toBe(270 * MINUTE)
+
+    const fromStart =
+      '90 min / 40 moves + 30 min from move 41 + 30 sec / move from move 1'
+    expect(measure(makeBoard('w - - 0 21', 40), fromStart)).toBe(120 * MINUTE)
+  })
+
+  test('gives plausible lengths around move 40', () => {
+    // Only Black still has to make the last move of the first period
+    const tc = '90 min / 40 moves + 30 min + 30 sec / move'
+    expect(measure(makeBoard('b - - 0 40', 3), tc)).toBe(214 * MINUTE)
+  })
+
+  test('has no length without a result, moves or a clear clock', () => {
+    expect(measure(liveBoard)).toBeUndefined()
+    expect(measure({ id: 'forfeit', status: '1-0' })).toBeUndefined()
+    expect(measure(withClock(finishedBoard))).toBeUndefined()
+    expect(measure(finishedBoard, 'Rapid 15+10, Blitz 3+2')).toBeUndefined()
+    expect(measure(finishedBoard, '15+10', 'Tiebreaks')).toBeUndefined()
+  })
+
+  test('reaches the calendar through the Lichess API', async () => {
+    const originalFetch = globalThis.fetch
+    globalThis.fetch = (async () =>
+      Response.json({ games: [finishedBoard] })) as unknown as typeof fetch
+    resetState()
+    const round = {
+      ...makeRound('Round 2', at('12:25:00')),
+      id: crypto.randomUUID(),
+    }
+    const pairings = await fetchPairings(makeTour(), round).finally(() => {
+      globalThis.fetch = originalFetch
+    })
+    const [event] = tournamentsToEvents(
+      [
+        {
+          tour: makeTour(),
+          rounds: [round],
+          players: [],
+          pairings: new Map([[round.id, pairings]]),
+        },
+      ],
+      { showGames: true }
+    )
+
+    expect(time(event?.start.date)).toBe('12:25')
+    expect(time(event?.end?.date)).toBe('13:06')
   })
 })
 
@@ -192,7 +292,7 @@ describe('late rounds in the calendar', () => {
     ]),
   })
   const starts = (tournament: ChessTournament) =>
-    tournamentsToEvents([tournament], { groupBy: 'game' }).map(event =>
+    tournamentsToEvents([tournament], { showGames: true }).map(event =>
       time(event.start.date)
     )
 
@@ -239,13 +339,13 @@ describe('late rounds in the calendar', () => {
     ).toEqual(['12:00', '12:00'])
   })
 
-  test('mentions the delay and keeps the length of the game', () => {
+  test('mentions the delay and moves the end along', () => {
     const event = tournamentsToEvents([makeTournament(at('14:15:38'))], {
-      groupBy: 'game',
+      showGames: true,
     })[2]
 
     expect(event?.description).toContain('Running about 30 min late')
-    expect(time(event?.end?.date)).toBe('15:05')
+    expect(time(event?.end?.date)).toBe('15:00')
   })
 
   test('ignores implausible starts and classical events', () => {

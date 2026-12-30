@@ -1,3 +1,4 @@
+import { isolateChessHistory } from './chess-history.ts'
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { generateIcsCalendar } from 'ts-ics'
 import { resetState } from '../src/integrations/chess/api.ts'
@@ -64,6 +65,8 @@ const unfold = (ics: string) => ics.replace(/\r\n /g, '')
 const originalFetch = globalThis.fetch
 let respond: (url: string) => Response | undefined
 let requested: string[]
+
+isolateChessHistory()
 
 beforeEach(async () => {
   resetState()

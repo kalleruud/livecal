@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { isolateChessHistory } from './chess-history.ts'
+import { withHistory } from '../src/integrations/chess/history.ts'
 import { generateIcsCalendar } from 'ts-ics'
 import { fetchPairings, resetState } from '../src/integrations/chess/api.ts'
 import chessIntegration from '../src/integrations/chess/definition.ts'
@@ -690,6 +692,16 @@ describe('chess games from Lichess', () => {
 })
 
 describe('chess endpoints', () => {
+  isolateChessHistory()
+
+  test('expires history 90 days after the last scheduled round', () => {
+    const tournament = makeTournament()
+    withHistory([tournament], [tournament.tour.id], new Map(), START)
+    const limit = START + 2 * HOUR + 90 * 24 * HOUR
+    expect(withHistory([], [], new Map(), limit)).toHaveLength(1)
+    expect(withHistory([], [], new Map(), limit + 1)).toHaveLength(0)
+  })
+
   const originalFetch = globalThis.fetch
   let requested: string[]
   let active: number
@@ -763,6 +775,96 @@ describe('chess endpoints', () => {
     expect(perRound).toContain('SUMMARY:♟️ World Rapid | Open – Round 1')
     expect(requested.toSorted()).toEqual(Object.keys(responses).toSorted())
     expect(maxActive).toBe(1)
+  })
+
+  test('keeps past rounds and games after delisting, with the original filters and IDs', async () => {
+    const list = '/api/broadcast?nb=100'
+    const startsAt = Date.now() - 48 * HOUR
+    const round = {
+      id: 'past',
+      name: 'Final',
+      url: 'https://l.org/past',
+      startsAt,
+      finishedAt: startsAt + HOUR,
+    }
+    const tour = {
+      ...makeTour('3 min + 2 sec', 'Open | Boards 31+'),
+      id: 'history',
+    }
+    const top = { ...tour, id: 'first', name: 'Open | Boards 1-30' }
+    const future = {
+      ...round,
+      id: 'future',
+      startsAt: Date.now() + 48 * HOUR,
+      finishedAt: undefined,
+    }
+    responses[list] = () =>
+      new Response(
+        [
+          JSON.stringify({ tour, rounds: [round, future] }),
+          JSON.stringify({
+            tour: top,
+            rounds: [{ ...round, id: 'top', startsAt: undefined }],
+          }),
+        ].join('\n')
+      )
+    responses['/broadcast/first/players'] = () =>
+      Response.json([pragg, caruana])
+    responses['/broadcast/history/players'] = () =>
+      Response.json([carlsen, yuffa])
+    responses['/api/broadcast/-/-/past'] = () =>
+      Response.json({ games: [{ ...game1, status: '1-0' }] })
+    const calendar = async (query = '') =>
+      (await call('/api/chess/calendar.ics?' + query)).text()
+    expect(await calendar()).toContain('UID:lichess-round-top')
+    expect(await calendar('nationalities=NOR')).toContain(
+      'UID:lichess-round-past'
+    )
+    expect(
+      (await calendar('nationalities=NOR')).match(/UID:lichess-round-past/g)
+    ).toHaveLength(1)
+
+    resetState()
+    await invalidate('chess-https://lichess.org/api/broadcast?nb=100')
+    responses[list] = () => new Response('')
+    requested = []
+    expect(await calendar()).toContain('UID:lichess-round-top')
+    const rounds = await calendar('nationalities=NOR')
+    expect(rounds).toContain('UID:lichess-round-past')
+    expect(rounds).not.toContain('UID:lichess-round-future')
+    const games = await calendar('players=1503014&showGames=true')
+    expect(games).toContain('UID:lichess-game-g1')
+    expect(games).toContain('SUMMARY:✅')
+    expect(await calendar('players=9999')).not.toContain('BEGIN:VEVENT')
+    expect(await calendar('timeControls=classical')).not.toContain(
+      'BEGIN:VEVENT'
+    )
+    expect(requested.every(path => path === list)).toBe(true)
+  })
+
+  test('a published roster still excludes a provisional round after delisting', async () => {
+    const list = '/api/broadcast?nb=100'
+    const tour = { ...makeTour(), id: 'provisional' }
+    const rounds = [
+      {
+        id: 'early',
+        name: 'Final',
+        url: tour.url,
+        startsAt: Date.now() - HOUR,
+      },
+    ]
+    responses[list] = () => new Response(JSON.stringify({ tour, rounds }))
+    responses['/broadcast/provisional/players'] = () => Response.json([])
+    responses['/api/broadcast/-/-/early'] = () => Response.json({ games: [] })
+    const calendar = async () =>
+      (await call('/api/chess/calendar.ics?nationalities=NOR')).text()
+    expect(await calendar()).toContain('UID:lichess-round-early')
+    responses['/broadcast/provisional/players'] = () => Response.json([yuffa])
+    await invalidate('chess-https://lichess.org/broadcast/provisional/players')
+    expect(await calendar()).not.toContain('BEGIN:VEVENT')
+    responses[list] = () => new Response('')
+    await invalidate('chess-https://lichess.org/api/broadcast?nb=100')
+    expect(await calendar()).not.toContain('BEGIN:VEVENT')
   })
 
   test('filtered out tournaments cost no extra requests', async () => {

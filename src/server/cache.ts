@@ -126,7 +126,7 @@ export async function invalidate(key: CacheKey): Promise<void> {
  */
 export async function clear(): Promise<void> {
   await ensureCacheDir()
-  const files = await readdir(cacheDir)
+  const files = (await readdir(cacheDir)).filter(file => file.endsWith('.json'))
   await Promise.all(files.map(file => unlink(join(cacheDir, file))))
   cache.clear()
   console.log(`Cache cleared: ${files.length} files removed`)

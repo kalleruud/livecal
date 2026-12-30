@@ -7,7 +7,13 @@ import {
 } from './events.ts'
 import { FEDERATIONS } from './federations.ts'
 import { addFidePairings } from './fide-pairings.ts'
-import type { ChessPairings, ChessParams, ChessTournament } from './types.ts'
+import { withHistory } from './history.ts'
+import type {
+  ChessPairings,
+  ChessParams,
+  ChessPlayer,
+  ChessTournament,
+} from './types.ts'
 
 /** Pairings are published shortly before play, so look no further ahead. */
 const PAIRING_HORIZON_MS = 24 * 60 * 60 * 1000
@@ -35,16 +41,19 @@ async function fetchPlayerOptions() {
 async function fetchData(params: ChessParams): Promise<ChessTournament[]> {
   const horizon = Date.now() + PAIRING_HORIZON_MS
   const tournaments: ChessTournament[] = []
+  const active = await fetchTournaments()
+  const skipped = new Map<string, ChessPlayer[]>()
+  // Rounds are published before the contestants, so keep those without any.
+  const matchesRoster = (players: ChessPlayer[]) =>
+    players.length === 0 ||
+    players.some(player => matchesPlayer(player, params))
 
-  for (const { tour, rounds } of await fetchTournaments()) {
+  for (const { tour, rounds } of active) {
     if (!matchesTimeControl(tour, params)) continue
 
     const players = await fetchPlayers(tour.id)
-    // Rounds are published before the contestants, so keep those without any
-    if (
-      players.length > 0 &&
-      !players.some(player => matchesPlayer(player, params))
-    ) {
+    if (!matchesRoster(players)) {
+      skipped.set(tour.id, players)
       continue
     }
 
@@ -57,7 +66,11 @@ async function fetchData(params: ChessParams): Promise<ChessTournament[]> {
     tournaments.push(await addFidePairings({ tour, rounds, players, pairings }))
   }
 
-  return tournaments
+  return withHistory(
+    tournaments,
+    active.map(({ tour }) => tour.id),
+    skipped
+  ).filter(({ players }) => matchesRoster(players))
 }
 
 export default createIntegration<ChessTournament[], ChessParams>(

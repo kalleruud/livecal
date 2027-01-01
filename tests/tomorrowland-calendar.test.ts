@@ -178,11 +178,15 @@ describe('Tomorrowland Calendar Output', () => {
       mockStages
     )
 
-    const dvbbsEvent = calendar.events?.find(e => e.uid === '2658072650')
-    expect(dvbbsEvent?.description).toContain('Artists: DVBBS')
+    const dvbbsEvent = calendar.events?.find(e => e.uid.value === '2658072650')
+    expect(dvbbsEvent?.description?.value).toContain('Artists: DVBBS')
 
-    const multiArtistEvent = calendar.events?.find(e => e.uid === '2658072653')
-    expect(multiArtistEvent?.description).toContain('Artists: SvdS, Vinne')
+    const multiArtistEvent = calendar.events?.find(
+      e => e.uid.value === '2658072653'
+    )
+    expect(multiArtistEvent?.description?.value).toContain(
+      'Artists: SvdS, Vinne'
+    )
   })
 
   test('includes stage host information in description', () => {
@@ -192,11 +196,19 @@ describe('Tomorrowland Calendar Output', () => {
       mockStages
     )
 
-    const planaxisEvent = calendar.events?.find(e => e.uid === '2658072652')
-    expect(planaxisEvent?.description).toContain('Stage: HOSTED BY MONSTERCAT')
+    const planaxisEvent = calendar.events?.find(
+      e => e.uid.value === '2658072652'
+    )
+    expect(planaxisEvent?.description?.value).toContain(
+      'Stage: HOSTED BY MONSTERCAT'
+    )
 
-    const roseGardenEvent = calendar.events?.find(e => e.uid === '2658072653')
-    expect(roseGardenEvent?.description).toContain('Stage: HOSTED BY RAMPAGE')
+    const roseGardenEvent = calendar.events?.find(
+      e => e.uid.value === '2658072653'
+    )
+    expect(roseGardenEvent?.description?.value).toContain(
+      'Stage: HOSTED BY RAMPAGE'
+    )
   })
 
   test('parses start and end times correctly', () => {
@@ -206,7 +218,7 @@ describe('Tomorrowland Calendar Output', () => {
       mockStages
     )
 
-    const dvbbsEvent = calendar.events?.find(e => e.uid === '2658072650')
+    const dvbbsEvent = calendar.events?.find(e => e.uid.value === '2658072650')
     expect(dvbbsEvent?.start).toBeDefined()
     expect(dvbbsEvent?.end).toBeDefined()
 
@@ -228,7 +240,7 @@ describe('Tomorrowland Calendar Output', () => {
     )
 
     expect(calendar.events).toHaveLength(1)
-    expect(calendar.events?.[0]?.summary).toContain('TIËSTO')
+    expect(calendar.events?.[0]?.summary?.value).toContain('TIËSTO')
   })
 
   test('filters performances by partial artist name', () => {
@@ -242,7 +254,7 @@ describe('Tomorrowland Calendar Output', () => {
     )
 
     expect(calendar.events).toHaveLength(1)
-    expect(calendar.events?.[0]?.summary).toContain('Charlotte de Witte')
+    expect(calendar.events?.[0]?.summary?.value).toContain('Charlotte de Witte')
   })
 
   test('filters performances by stage name (case-insensitive)', () => {
@@ -256,7 +268,7 @@ describe('Tomorrowland Calendar Output', () => {
     )
 
     expect(calendar.events).toHaveLength(1)
-    expect(calendar.events?.[0]?.location).toBe('MAINSTAGE')
+    expect(calendar.events?.[0]?.location?.value).toBe('MAINSTAGE')
   })
 
   test('filters performances by stage name (partial match)', () => {
@@ -270,7 +282,7 @@ describe('Tomorrowland Calendar Output', () => {
     )
 
     expect(calendar.events).toHaveLength(1)
-    expect(calendar.events?.[0]?.location).toBe('THE ROSE GARDEN')
+    expect(calendar.events?.[0]?.location?.value).toBe('THE ROSE GARDEN')
   })
 
   test('combines artist and stage filters (AND logic)', () => {
@@ -285,8 +297,8 @@ describe('Tomorrowland Calendar Output', () => {
     )
 
     expect(calendar.events).toHaveLength(1)
-    expect(calendar.events?.[0]?.summary).toContain('DVBBS')
-    expect(calendar.events?.[0]?.location).toBe('PLANAXIS')
+    expect(calendar.events?.[0]?.summary?.value).toContain('DVBBS')
+    expect(calendar.events?.[0]?.location?.value).toBe('PLANAXIS')
   })
 
   test('returns empty calendar when no performances match filters', () => {
@@ -313,9 +325,9 @@ describe('Tomorrowland Calendar Output', () => {
     )
 
     expect(calendar.events).toHaveLength(2)
-    const names = calendar.events?.map(e => e.summary) || []
-    expect(names.some(n => n.includes('DVBBS'))).toBe(true)
-    expect(names.some(n => n.includes('TIËSTO'))).toBe(true)
+    const names = calendar.events?.map(e => e.summary?.value) || []
+    expect(names.some(n => n?.includes('DVBBS'))).toBe(true)
+    expect(names.some(n => n?.includes('TIËSTO'))).toBe(true)
   })
 
   test('sets correct weekend in calendar name', () => {
@@ -324,14 +336,14 @@ describe('Tomorrowland Calendar Output', () => {
       { weekend: 'W1' },
       mockStages
     )
-    expect(w1Calendar.name).toContain('Weekend 1')
+    expect(w1Calendar.names?.[0]?.value).toContain('Weekend 1')
 
     const w2Calendar = buildCalendar(
       mockPerformances,
       { weekend: 'W2' },
       mockStages
     )
-    expect(w2Calendar.name).toContain('Weekend 2')
+    expect(w2Calendar.names?.[0]?.value).toContain('Weekend 2')
   })
 
   test('works without stage information', () => {
@@ -343,8 +355,8 @@ describe('Tomorrowland Calendar Output', () => {
     expect(ics).toContain('TIËSTO')
 
     // But descriptions won't have host info
-    const dvbbsEvent = calendar.events?.find(e => e.uid === '2658072650')
-    expect(dvbbsEvent?.description).not.toContain('HOSTED BY')
+    const dvbbsEvent = calendar.events?.find(e => e.uid.value === '2658072650')
+    expect(dvbbsEvent?.description?.value).not.toContain('HOSTED BY')
   })
 
   test('includes unique UIDs for each performance', () => {
@@ -353,7 +365,7 @@ describe('Tomorrowland Calendar Output', () => {
       { weekend: 'W1' },
       mockStages
     )
-    const uids = calendar.events?.map(e => e.uid) || []
+    const uids = calendar.events?.map(e => e.uid.value) || []
 
     const uniqueUids = new Set(uids)
     expect(uniqueUids.size).toBe(uids.length)

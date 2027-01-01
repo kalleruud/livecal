@@ -31,7 +31,7 @@ describe('Tomorrowland Integration - Options Endpoint', () => {
     // Should be sorted by name
     for (let i = 1; i < data.options.length; i++) {
       const isOrdered =
-        compareNames(data.options[i - 1].value, data.options[i].value) <= 0
+        compareNames(data.options[i - 1]!.value, data.options[i]!.value) <= 0
       expect(isOrdered).toBe(true)
     }
 
@@ -68,7 +68,7 @@ describe('Tomorrowland Integration - Options Endpoint', () => {
     // Should be sorted by name
     for (let i = 1; i < data.options.length; i++) {
       const isOrdered =
-        compareNames(data.options[i - 1].value, data.options[i].value) <= 0
+        compareNames(data.options[i - 1]!.value, data.options[i]!.value) <= 0
       expect(isOrdered).toBe(true)
     }
 

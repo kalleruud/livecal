@@ -127,12 +127,10 @@ import type { IcsCalendar, IcsEvent } from 'ts-ics'
 import { generateIcsCalendar } from 'ts-ics'
 
 const calendar: IcsCalendar = {
-  version: '2.0',
-  prodId: '-//Livecal//My Service//EN',
-  name: 'Calendar Name',
-  events: [
-    /* IcsEvent[] */
-  ],
+  version: { value: '2.0' },
+  prodId: { value: '-//Livecal//My Service//EN' },
+  names: [{ value: 'Calendar Name' }],
+  events: [/* IcsEvent[] */],
 }
 
 const icsString = generateIcsCalendar(calendar)

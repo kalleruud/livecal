@@ -183,11 +183,11 @@ export default createIntegration<MyItem[], MyParams>({
       filtered = filtered.filter(item => !item.completed)
     }
     return filtered.map(item => ({
-      uid: item.id,
+      uid: { value: item.id },
       stamp: { date: new Date() },
       start: { date: new Date(item.date) },
-      summary: item.title,
-      description: item.description,
+      summary: { value: item.title },
+      description: { value: item.description },
     }))
   },
 })

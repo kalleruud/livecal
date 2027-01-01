@@ -14,9 +14,9 @@ export function buildCalendar(
   params: IBUQueryParams
 ): IcsCalendar {
   return {
-    version: '2.0',
-    prodId: '-//Livecal//IBU Biathlon World Cup//EN',
-    name: 'IBU Biathlon World Cup',
+    version: { value: '2.0' },
+    prodId: { value: '-//Livecal//IBU Biathlon World Cup//EN' },
+    names: [{ value: 'IBU Biathlon World Cup' }],
     events: toIcsEvents({ events, competitions, results }, params),
   }
 }

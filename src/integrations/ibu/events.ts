@@ -194,13 +194,13 @@ function buildStartListUrl(competition: IBUCompetition): string {
  */
 function eventToIcsEvent(event: IBUEvent): IcsEvent {
   return {
-    uid: event.EventId,
+    uid: { value: event.EventId },
     stamp: { date: new Date() },
     start: { date: new Date(event.StartDate), type: 'DATE' },
     end: { date: new Date(event.EndDate), type: 'DATE' },
-    summary: `🏆 ${event.Description} - ${event.ShortDescription}`,
-    location: `${event.Organizer}, ${event.NatLong}`,
-    url: buildEventUrl(event),
+    summary: { value: `🏆 ${event.Description} - ${event.ShortDescription}` },
+    location: { value: `${event.Organizer}, ${event.NatLong}` },
+    url: { value: buildEventUrl(event) },
   }
 }
 
@@ -252,14 +252,14 @@ function competitionToIcsEvent(
     : buildStartListUrl(competition)
 
   return {
-    uid: competition.RaceId,
+    uid: { value: competition.RaceId },
     stamp: { date: new Date() },
     start: { date: startTime },
     end: { date: endTime },
-    summary: `${emoji} ${competition.ShortDescription}`,
-    description,
-    location: `${competition.Location}, ${event.ShortDescription}`,
-    url,
+    summary: { value: `${emoji} ${competition.ShortDescription}` },
+    description: { value: description },
+    location: { value: `${competition.Location}, ${event.ShortDescription}` },
+    url: { value: url },
   }
 }
 

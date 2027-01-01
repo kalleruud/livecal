@@ -265,12 +265,12 @@ describe('IBU Calendar Output', () => {
 
     // Check calendar object directly to avoid ICS line-folding issues
     const event = calendar.events?.[0]
-    expect(event?.description).toContain('Distance: 7.5 km')
-    expect(event?.description).toContain('Type: Sprint')
-    expect(event?.description).toContain('Start: Interval Start')
-    expect(event?.description).toContain('Shootings: 2')
-    expect(event?.description).toContain('Prone')
-    expect(event?.description).toContain('Standing')
+    expect(event?.description?.value).toContain('Distance: 7.5 km')
+    expect(event?.description?.value).toContain('Type: Sprint')
+    expect(event?.description?.value).toContain('Start: Interval Start')
+    expect(event?.description?.value).toContain('Shootings: 2')
+    expect(event?.description?.value).toContain('Prone')
+    expect(event?.description?.value).toContain('Standing')
   })
 
   test('shows results for completed competitions', () => {
@@ -287,10 +287,10 @@ describe('IBU Calendar Output', () => {
 
     // Check calendar object directly to avoid ICS line-folding issues
     const event = calendar.events?.[0]
-    expect(event?.description).toContain('Results:')
-    expect(event?.description).toContain('1. ECKHOFF T. (NOR) - 19:45.3')
-    expect(event?.description).toContain('2. SIMON J. (FRA) - 20:02.1')
-    expect(event?.description).toContain('3. OEBERG H. (SWE) - 20:15.7')
+    expect(event?.description?.value).toContain('Results:')
+    expect(event?.description?.value).toContain('1. ECKHOFF T. (NOR) - 19:45.3')
+    expect(event?.description?.value).toContain('2. SIMON J. (FRA) - 20:02.1')
+    expect(event?.description?.value).toContain('3. OEBERG H. (SWE) - 20:15.7')
   })
 
   test('shows start list when no results available', () => {
@@ -313,12 +313,12 @@ describe('IBU Calendar Output', () => {
 
     // Check calendar object directly to avoid ICS line-folding issues
     const event = calendar.events?.[0]
-    expect(event?.description).toContain('Start List:')
+    expect(event?.description?.value).toContain('Start List:')
     // Should be sorted by Bib number
-    expect(event?.description).toContain('1. ECKHOFF T. (NOR)')
-    expect(event?.description).toContain('5. SIMON J. (FRA)')
+    expect(event?.description?.value).toContain('1. ECKHOFF T. (NOR)')
+    expect(event?.description?.value).toContain('5. SIMON J. (FRA)')
     // Verify order: Bib 1 should come before Bib 5
-    const desc = event?.description || ''
+    const desc = event?.description?.value || ''
     expect(desc.indexOf('1. ECKHOFF')).toBeLessThan(desc.indexOf('5. SIMON'))
   })
 
@@ -369,11 +369,11 @@ describe('IBU Calendar Output', () => {
 
     const event = calendar.events?.[0]
     // Should be treated as start list based on API flag
-    expect(event?.description).toContain('Start List:')
-    expect(event?.description).not.toContain('Results:')
+    expect(event?.description?.value).toContain('Start List:')
+    expect(event?.description?.value).not.toContain('Results:')
     // Should show bib numbers
-    expect(event?.description).toContain('1. GIACOMEL T. (ITA)')
-    expect(event?.description).toContain('2. PERROT E. (FRA)')
+    expect(event?.description?.value).toContain('1. GIACOMEL T. (ITA)')
+    expect(event?.description?.value).toContain('2. PERROT E. (FRA)')
   })
 
   test('filters relay results to show only team results', () => {

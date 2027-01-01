@@ -49,9 +49,9 @@ export function createCalendarHandler<TData, TParams>(
         : definition.calendar.name
 
     const calendar: IcsCalendar = {
-      version: '2.0',
-      prodId: definition.calendar.prodId,
-      name: calendarName,
+      version: { value: '2.0' },
+      prodId: { value: definition.calendar.prodId },
+      names: [{ value: calendarName }],
       events,
     }
 
@@ -104,8 +104,7 @@ export function createOptionsHandler<TData, TParams>(
 
     // Find the param definition
     const paramDef = definition.params[field as keyof TParams] as
-      | ParamDef<TParams>
-      | undefined
+      ParamDef<TParams> | undefined
 
     if (!paramDef) {
       return new Response(`Unknown field: ${field}`, { status: 400 })

@@ -126,7 +126,6 @@ describe('filters', () => {
     const param = chess.paramMetadata.find(p => p.name === 'timeControls')
 
     expect(param?.options?.map(option => option.label)).toEqual([
-      'Classical',
       'Rapid',
       'Blitz',
     ])

@@ -29,7 +29,7 @@ const players: ChessPlayer[] = [carlsen, suleymanli, xiao, pragg]
 
 const topTour: ChessTour = {
   id: 'wUgQa6Qd',
-  name: 'World Championships 2026 | Rapid | Open | Boards 1-30',
+  name: 'FIDE World Rapid & Blitz Championships 2026 | Rapid | Open | Boards 1-30',
   url: 'https://lichess.org/broadcast/top',
   tier: 5,
   info: { tc: '15 min + 10 sec / move' },
@@ -37,7 +37,7 @@ const topTour: ChessTour = {
 const otherTour: ChessTour = {
   ...topTour,
   id: 'TJVFnFcL',
-  name: 'World Championships 2026 | Rapid | Open | Boards 31+',
+  name: 'FIDE World Rapid & Blitz Championships 2026 | Rapid | Open | Boards 31+',
 }
 
 const makeRound = () => ({
@@ -72,6 +72,8 @@ beforeEach(async () => {
   resetState()
   resetFideState()
   await invalidate(`chess-${FEED}`)
+  // Other test files use the same tournament with other players
+  await invalidate(`chess-${LICHESS}/broadcast/${topTour.id}/players`)
   await invalidate(`chess-${LICHESS}/api/broadcast?nb=100`)
   requested = []
   globalThis.fetch = (async (url: string) => {

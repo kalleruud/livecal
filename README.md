@@ -72,6 +72,7 @@ livecal/
 │   │   │   ├── definition.ts       # Declarative integration definition
 │   │   │   ├── api.ts              # Rate-limited API client
 │   │   │   ├── events.ts           # Filter and transform data to ICS events
+│   │   │   ├── recovery.ts         # Fetch the 2026 championships once
 │   │   │   ├── board-sections.ts   # Merge events split by board range
 │   │   │   ├── copied-pairings.ts  # Ignore placeholder pairings
 │   │   │   ├── start-times.ts      # Detect and apply late round starts

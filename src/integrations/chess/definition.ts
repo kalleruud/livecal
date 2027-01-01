@@ -1,5 +1,10 @@
 import { createIntegration } from '../framework/index.ts'
-import { fetchPairings, fetchPlayers, fetchTournaments } from './api.ts'
+import {
+  fetchPairings,
+  fetchPlayers,
+  fetchTournaments,
+  isWorldRapidBlitz,
+} from './api.ts'
 import {
   matchesPlayer,
   matchesTimeControl,
@@ -8,29 +13,42 @@ import {
 import { FEDERATIONS } from './federations.ts'
 import { addFidePairings } from './fide-pairings.ts'
 import { withHistory } from './history.ts'
+import { fetchMissed } from './recovery.ts'
 import type {
   ChessPairings,
   ChessParams,
   ChessPlayer,
   ChessTournament,
+  ChessTourWithRounds,
 } from './types.ts'
 
 /** Pairings are published shortly before play, so look no further ahead. */
 const PAIRING_HORIZON_MS = 24 * 60 * 60 * 1000
 
+/** The championships have no classical games. */
 const TIME_CONTROLS = [
-  { value: 'classical', label: 'Classical' },
   { value: 'rapid', label: 'Rapid' },
   { value: 'blitz', label: 'Blitz' },
 ]
 
+async function fetchActive(): Promise<ChessTourWithRounds[]> {
+  const listed = await fetchTournaments()
+  return [...listed, ...(await fetchMissed(listed))]
+}
+
 async function fetchPlayerOptions() {
+  const active = await fetchActive()
+  const activeIds = active.map(({ tour }) => tour.id)
+  // Between championships, offer the players of the last one
+  const players = withHistory([], activeIds, new Map())
+    .filter(({ tour }) => isWorldRapidBlitz(tour))
+    .flatMap(tournament => tournament.players)
+  for (const id of activeIds) players.push(...(await fetchPlayers(id)))
+
   const labels = new Map<string, string>()
-  for (const { tour } of await fetchTournaments()) {
-    for (const { fideId, name, fed } of await fetchPlayers(tour.id)) {
-      if (!fideId) continue
-      labels.set(String(fideId), fed ? `${name} (${fed})` : name)
-    }
+  for (const { fideId, name, fed } of players) {
+    if (!fideId) continue
+    labels.set(String(fideId), fed ? `${name} (${fed})` : name)
   }
   return Array.from(labels, ([value, label]) => ({ value, label })).sort(
     (a, b) => a.label.localeCompare(b.label)
@@ -41,7 +59,7 @@ async function fetchPlayerOptions() {
 async function fetchData(params: ChessParams): Promise<ChessTournament[]> {
   const horizon = Date.now() + PAIRING_HORIZON_MS
   const tournaments: ChessTournament[] = []
-  const active = await fetchTournaments()
+  const active = await fetchActive()
   const skipped = new Map<string, ChessPlayer[]>()
   // Rounds are published before the contestants, so keep those without any.
   const matchesRoster = (players: ChessPlayer[]) =>
@@ -66,11 +84,14 @@ async function fetchData(params: ChessParams): Promise<ChessTournament[]> {
     tournaments.push(await addFidePairings({ tour, rounds, players, pairings }))
   }
 
+  // The history can hold other tournaments, saved by earlier versions
   return withHistory(
     tournaments,
     active.map(({ tour }) => tour.id),
     skipped
-  ).filter(({ players }) => matchesRoster(players))
+  ).filter(
+    ({ tour, players }) => isWorldRapidBlitz(tour) && matchesRoster(players)
+  )
 }
 
 export default createIntegration<ChessTournament[], ChessParams>(
@@ -79,7 +100,7 @@ export default createIntegration<ChessTournament[], ChessParams>(
     name: 'Chess',
     description:
       'An event is included when a nationality or a player matches. Rounds are always included until Lichess publishes the players.',
-    tagline: 'Tournament rounds and games',
+    tagline: 'FIDE World Rapid & Blitz Championships',
     color: '#ffb92e',
 
     calendar: {
@@ -130,7 +151,9 @@ export default createIntegration<ChessTournament[], ChessParams>(
   {
     validate: ({ timeControls }) => {
       const valid = TIME_CONTROLS.map(option => option.value)
-      return timeControls?.some(value => !valid.includes(value))
+      // Existing subscriptions can still ask for classical
+      const accepted = [...valid, 'classical']
+      return timeControls?.some(value => !accepted.includes(value))
         ? `Invalid value for timeControls: must be one of ${valid.join(', ')}`
         : null
     },

@@ -9,6 +9,24 @@ type Snapshot = Omit<ChessTournament, 'pairings'> & {
   pairings: [string, ChessPairings][]
 }
 
+function openDatabase(): Database {
+  const directory = process.env.CACHE_DIR || './cache'
+  mkdirSync(directory, { recursive: true })
+  const db = new Database(join(directory, 'chess.sqlite'), { create: true })
+  db.run(
+    'CREATE TABLE IF NOT EXISTS tours (id TEXT PRIMARY KEY, lastStart INTEGER, data TEXT)'
+  )
+  return db
+}
+
+export function getSavedIds(): string[] {
+  using db = openDatabase()
+  return db
+    .query<{ id: string }, []>('SELECT id FROM tours')
+    .all()
+    .map(({ id }) => id)
+}
+
 /** Keep the last schedule and games even if the next sync misses the finish. */
 export function withHistory(
   current: ChessTournament[],
@@ -16,12 +34,7 @@ export function withHistory(
   skipped: Map<string, ChessPlayer[]>,
   now = Date.now()
 ): ChessTournament[] {
-  const directory = process.env.CACHE_DIR || './cache'
-  mkdirSync(directory, { recursive: true })
-  using db = new Database(join(directory, 'chess.sqlite'), { create: true })
-  db.run(
-    'CREATE TABLE IF NOT EXISTS tours (id TEXT PRIMARY KEY, lastStart INTEGER, data TEXT)'
-  )
+  using db = openDatabase()
   const save = db.query(`INSERT INTO tours VALUES (?, ?, ?)
     ON CONFLICT(id) DO UPDATE SET lastStart = excluded.lastStart, data = excluded.data
     WHERE data != excluded.data`)

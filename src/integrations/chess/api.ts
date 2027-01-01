@@ -21,6 +21,20 @@ const BASE_URL = 'https://lichess.org'
 const TOURNAMENT_LIMIT = 100
 const MIN_TIER = 4
 
+/**
+ * Lichess has no organiser field, so the name decides. The wording has varied:
+ * "FIDE World Rapid & Blitz Championships 2026 | Rapid | Women" and
+ * "2023 FIDE Women's World Blitz Championship". The team and youth events have
+ * similar names, but are other championships.
+ */
+const CHAMPIONSHIP =
+  /^(?:\d{4} )?FIDE (?:Women's )?World (?:Rapid|Blitz|Rapid ?(?:&|and) ?Blitz) (?:Chess )?Championships?\b(?!.*\b[GOU]\d)/i
+
+/** Whether this is a part of the World Rapid & Blitz Championships */
+export function isWorldRapidBlitz({ name, tier = 0 }: ChessTour): boolean {
+  return tier >= MIN_TIER && CHAMPIONSHIP.test(name)
+}
+
 const REQUEST_SPACING_MS = 300
 const REQUEST_TIMEOUT_MS = 15_000
 /** After a rate limit or an unreachable server */
@@ -106,7 +120,7 @@ function parseNdjson<T>(text: string): T[] {
     .map(line => JSON.parse(line) as T)
 }
 
-/** Active and upcoming high-tier tournaments with their rounds. */
+/** Active and upcoming championship tournaments with their rounds. */
 export async function fetchTournaments(): Promise<ChessTourWithRounds[]> {
   const all = await requestInTurn(`/api/broadcast?nb=${TOURNAMENT_LIMIT}`, {
     parse: parseNdjson<ChessTourWithRounds>,
@@ -120,7 +134,12 @@ export async function fetchTournaments(): Promise<ChessTourWithRounds[]> {
     }
   }
 
-  return all.filter(({ tour }) => (tour.tier ?? 0) >= MIN_TIER)
+  return all.filter(({ tour }) => isWorldRapidBlitz(tour))
+}
+
+/** Also works for tournaments that Lichess no longer lists. */
+export function fetchTournament(id: string): Promise<ChessTourWithRounds> {
+  return requestInTurn<ChessTourWithRounds>(`/api/broadcast/${id}`)
 }
 
 /** Empty until Lichess knows the participants. */

@@ -1,4 +1,12 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  setSystemTime,
+  spyOn,
+  test,
+} from 'bun:test'
 import { isolateChessHistory } from './chess-history.ts'
 import { withHistory } from '../src/integrations/chess/history.ts'
 import { generateIcsCalendar } from 'ts-ics'
@@ -915,6 +923,108 @@ describe('chess endpoints', () => {
     const calendar = await (await call('/api/chess/calendar.ics')).text()
     expect(calendar).toContain('FIDE World Rapid Championship')
     expect(calendar).not.toContain('Rilton')
+  })
+
+  describe('recovering the championships of 2026', () => {
+    const list = '/api/broadcast?nb=100'
+    const missed = {
+      wUgQa6Qd: 'FIDE World Rapid & Blitz Championships 2026 | Rapid | Open',
+      TJVFnFcL: 'FIDE World Rapid & Blitz Championships 2026 | Rapid | B',
+      ZgU5O7qM: 'FIDE World Rapid & Blitz Championships 2026 | Rapid | Women',
+      '6IfWO9Z4': 'FIDE World Rapid & Blitz Championships 2026 | Blitz | Open',
+      at3BwiaH: 'FIDE World Rapid & Blitz Championships 2026 | Blitz | B',
+      rsPSCskS: 'FIDE World Rapid & Blitz Championships 2026 | Blitz | Women',
+      PVuyLaQd: 'FIDE World Rapid & Blitz Championships 2026 | Blitz | KO',
+      ohoeQnUv: 'FIDE World Rapid & Blitz Championships 2026 | Blitz | KO W',
+    }
+    const calendar = async (query = '') =>
+      (await call('/api/chess/calendar.ics?' + query)).text()
+    const refetchList = () => invalidate(`chess-https://lichess.org${list}`)
+
+    // The pause between requests would add up to more than the test limit
+    let sleep: ReturnType<typeof spyOn<typeof Bun, 'sleep'>>
+    afterEach(() => sleep.mockRestore())
+
+    let run: string
+
+    beforeEach(async () => {
+      sleep = spyOn(Bun, 'sleep').mockResolvedValue(undefined)
+      setSystemTime(new Date('2027-01-02T12:00:00Z'))
+      const other = { tour: makeTour('3+2', 'Rilton Cup'), rounds: [] }
+      responses = { [list]: () => Response.json(other) }
+      // A new ID for each test, because the disk cache outlives them
+      run = crypto.randomUUID()
+      for (const [id, name] of Object.entries(missed)) {
+        const tc = name.includes('Rapid |') ? '15+10' : '3+2'
+        const round = {
+          id: `${id}-${run}`,
+          name: 'Round 1',
+          url: `https://l.org/${id}`,
+          startsAt: START,
+          finishedAt: START + HOUR,
+        }
+        const games = [{ ...game1, id: `game-${id}`, status: '1-0' }]
+        const bodies = {
+          [`/api/broadcast/${id}`]: {
+            tour: { ...makeTour(tc, name), id },
+            rounds: [round],
+          },
+          [`/broadcast/${id}/players`]: [carlsen, yuffa],
+          [`/api/broadcast/-/-/${id}-${run}`]: { games },
+        }
+        for (const [path, body] of Object.entries(bodies)) {
+          responses[path] = () => Response.json(body)
+          await invalidate(`chess-https://lichess.org${path}`)
+        }
+      }
+    })
+
+    test('fetches them once, then uses the history', async () => {
+      const first = await calendar('showGames=true')
+      for (const id of Object.keys(missed)) {
+        expect(first).toContain(`UID:lichess-game-game-${id}`)
+      }
+      expect(first).toContain('SUMMARY:✅ Carlsen 1-0 Yuffa')
+      expect(requested.toSorted()).toEqual(Object.keys(responses).toSorted())
+
+      requested = []
+      await refetchList()
+      const second = await calendar('showGames=true')
+      expect(second.match(/UID:.*/g)?.toSorted()).toEqual(
+        first.match(/UID:.*/g)?.toSorted()
+      )
+      const options = await call('/api/chess/options?field=players')
+      expect(await options.text()).toContain('Carlsen, Magnus (NOR)')
+      expect(requested).toEqual([list])
+    })
+
+    test('a subscription with filters does not hide them from others', async () => {
+      const blitz = await calendar('timeControls=blitz')
+      expect(blitz).toContain('UID:lichess-round-6IfWO9Z4')
+      expect(blitz).not.toContain('UID:lichess-round-wUgQa6Qd')
+      expect(await calendar()).toContain('UID:lichess-round-wUgQa6Qd')
+    })
+
+    test('continues after a failure', async () => {
+      const path = `/api/broadcast/-/-/ohoeQnUv-${run}`
+      const respond = responses[path] as () => Response
+      responses[path] = () => new Response('', { status: 500 })
+      await expect(calendar()).rejects.toThrow('500')
+
+      responses[path] = respond
+      requested = []
+      expect(await calendar()).toContain('UID:lichess-round-ohoeQnUv')
+      expect(requested).toEqual([path])
+    })
+
+    test('does not fetch them again after the history expires', async () => {
+      await calendar()
+      setSystemTime(new Date('2027-04-01T12:00:00Z'))
+      requested = []
+      await refetchList()
+      expect(await calendar()).not.toContain('BEGIN:VEVENT')
+      expect(requested).toEqual([list])
+    })
   })
 
   test('a published roster still excludes a provisional round after delisting', async () => {

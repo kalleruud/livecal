@@ -137,6 +137,11 @@ export async function fetchTournaments(): Promise<ChessTourWithRounds[]> {
   return all.filter(({ tour }) => isWorldRapidBlitz(tour))
 }
 
+/** Also works for tournaments that Lichess no longer lists. */
+export function fetchTournament(id: string): Promise<ChessTourWithRounds> {
+  return requestInTurn<ChessTourWithRounds>(`/api/broadcast/${id}`)
+}
+
 /** Empty until Lichess knows the participants. */
 export function fetchPlayers(tourId: string): Promise<ChessPlayer[]> {
   return requestInTurn<ChessPlayer[]>(`/broadcast/${tourId}/players`)

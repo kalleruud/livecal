@@ -13,6 +13,7 @@ import {
 import { FEDERATIONS } from './federations.ts'
 import { addFidePairings } from './fide-pairings.ts'
 import { withHistory } from './history.ts'
+import { fetchMissed } from './recovery.ts'
 import type {
   ChessPairings,
   ChessParams,
@@ -30,12 +31,18 @@ const TIME_CONTROLS = [
 ]
 
 async function fetchPlayerOptions() {
+  const active = await fetchTournaments()
+  const activeIds = active.map(({ tour }) => tour.id)
+  // Between championships, offer the players of the last one
+  const players = withHistory([], activeIds, new Map())
+    .filter(({ tour }) => isWorldRapidBlitz(tour))
+    .flatMap(tournament => tournament.players)
+  for (const id of activeIds) players.push(...(await fetchPlayers(id)))
+
   const labels = new Map<string, string>()
-  for (const { tour } of await fetchTournaments()) {
-    for (const { fideId, name, fed } of await fetchPlayers(tour.id)) {
-      if (!fideId) continue
-      labels.set(String(fideId), fed ? `${name} (${fed})` : name)
-    }
+  for (const { fideId, name, fed } of players) {
+    if (!fideId) continue
+    labels.set(String(fideId), fed ? `${name} (${fed})` : name)
   }
   return Array.from(labels, ([value, label]) => ({ value, label })).sort(
     (a, b) => a.label.localeCompare(b.label)
@@ -46,7 +53,8 @@ async function fetchPlayerOptions() {
 async function fetchData(params: ChessParams): Promise<ChessTournament[]> {
   const horizon = Date.now() + PAIRING_HORIZON_MS
   const tournaments: ChessTournament[] = []
-  const active = await fetchTournaments()
+  const listed = await fetchTournaments()
+  const active = [...listed, ...(await fetchMissed(listed))]
   const skipped = new Map<string, ChessPlayer[]>()
   // Rounds are published before the contestants, so keep those without any.
   const matchesRoster = (players: ChessPlayer[]) =>

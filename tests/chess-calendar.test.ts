@@ -1022,15 +1022,23 @@ describe('chess endpoints', () => {
       expect(await options.text()).toContain('Carlsen, Magnus (NOR)')
     })
 
-    test('skips a tournament that Lichess has removed', async () => {
+    test('skips removed tournaments, but not failed ones', async () => {
+      const path = '/api/broadcast/ohoeQnUv'
       // No earlier test may have left a cached copy to fall back on
-      const removed = spyOn(Bun, 'file').mockReturnValue({
+      const noCache = spyOn(Bun, 'file').mockReturnValue({
         exists: async () => false,
       } as unknown as ReturnType<typeof Bun.file>)
-      delete responses['/api/broadcast/ohoeQnUv']
-      const events = await calendar().finally(() => removed.mockRestore())
-      expect(events).toContain('UID:lichess-round-PVuyLaQd')
-      expect(events).not.toContain('UID:lichess-round-ohoeQnUv')
+      try {
+        responses[path] = () => new Response('', { status: 500 })
+        await expect(calendar()).rejects.toThrow('500')
+
+        delete responses[path]
+        const events = await calendar()
+        expect(events).toContain('UID:lichess-round-PVuyLaQd')
+        expect(events).not.toContain('UID:lichess-round-ohoeQnUv')
+      } finally {
+        noCache.mockRestore()
+      }
     })
 
     test('does not fetch them again after the history expires', async () => {

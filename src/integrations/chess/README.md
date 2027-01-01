@@ -2,13 +2,13 @@
 
 ## Overview
 
-Fetches over-the-board tournaments from the [Lichess Broadcast API](https://lichess.org/api#tag/broadcasts) and exposes a webcal endpoint. The API is free and needs no key. For the World Rapid & Blitz Championships 2026, early pairings come from FIDE.
+Fetches the FIDE World Rapid & Blitz Championships from the [Lichess Broadcast API](https://lichess.org/api#tag/broadcasts) and exposes a webcal endpoint. The API is free and needs no key. For the 2026 championships, early pairings come from FIDE.
 
 **Endpoint:** `webcal://<origin>/api/chess/calendar.ics`
 
 ## Features
 
-- Covers the two highest Lichess tiers (4 and 5): world championships, elite events, strong opens and national leagues
+- Covers every part of the World Rapid & Blitz Championships: rapid and blitz, open and women, Swiss rounds and knockouts
 - One event per round, or per game once the games are announced
 - Filters by time control, nationality and player
 - Results are added as games finish, and finished rounds or games are marked with ✅
@@ -20,7 +20,7 @@ All parameters are optional. Separate multiple values with commas.
 | Parameter       | Type | Default | Description                                          |
 | --------------- | ---- | ------- | ---------------------------------------------------- |
 | `showGames`     | bool | `false` | Replace each round with its games once announced     |
-| `timeControls`  | list | all     | `classical`, `rapid`, `blitz`                        |
+| `timeControls`  | list | all     | `rapid`, `blitz`                                     |
 | `nationalities` | list | all     | FIDE federation codes, e.g. `NOR`                    |
 | `players`       | list | all     | [FIDE IDs](https://ratings.fide.com), e.g. `1503014` |
 
@@ -42,6 +42,8 @@ curl "http://localhost:6699/api/chess/calendar.ics?players=1503014&timeControls=
 
 ## Behavior
 
+- **Other tournaments** are left out, including the separate team and youth championships. Lichess has no organiser field, so `isWorldRapidBlitz()` in `api.ts` goes by the tournament name. If Lichess words the name in a new way, the pattern must be updated.
+- **Between championships** the calendar is empty, apart from rounds of the last 90 days. The player list is empty too, until Lichess publishes the next participants.
 - **Pairings** are often published only an hour or so before play. Until then, the round event lists the expected players. With `showGames`, the games replace the round as soon as a matching game is announced, even if other selected players still wait for theirs.
 - **Early pairings** come from FIDE's result pages when Lichess has no games for a round yet, or only placeholders. They cover the Swiss rounds of the World Rapid & Blitz Championships 2026, not the knockouts. Lichess takes over as soon as it publishes the round, which replaces the events when `showGames` is on. Players are matched by name. Someone whose name does not match is listed in the round event, but has no game event.
 - **Rounds are skipped** when they have no start time, or when the pairings show that nobody selected is playing.

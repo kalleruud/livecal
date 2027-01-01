@@ -94,7 +94,7 @@ export function schedulePage(
     return [
       message(
         'Nothing here yet',
-        'No events match. Remove a filter to see more.'
+        'No events match right now. Remove a filter, or wait for new events to be published.'
       ),
     ]
   }

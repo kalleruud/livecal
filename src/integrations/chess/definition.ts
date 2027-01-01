@@ -1,5 +1,10 @@
 import { createIntegration } from '../framework/index.ts'
-import { fetchPairings, fetchPlayers, fetchTournaments } from './api.ts'
+import {
+  fetchPairings,
+  fetchPlayers,
+  fetchTournaments,
+  isWorldRapidBlitz,
+} from './api.ts'
 import {
   matchesPlayer,
   matchesTimeControl,
@@ -18,8 +23,8 @@ import type {
 /** Pairings are published shortly before play, so look no further ahead. */
 const PAIRING_HORIZON_MS = 24 * 60 * 60 * 1000
 
+/** The championships have no classical games. */
 const TIME_CONTROLS = [
-  { value: 'classical', label: 'Classical' },
   { value: 'rapid', label: 'Rapid' },
   { value: 'blitz', label: 'Blitz' },
 ]
@@ -66,11 +71,14 @@ async function fetchData(params: ChessParams): Promise<ChessTournament[]> {
     tournaments.push(await addFidePairings({ tour, rounds, players, pairings }))
   }
 
+  // The history can hold other tournaments, saved by earlier versions
   return withHistory(
     tournaments,
     active.map(({ tour }) => tour.id),
     skipped
-  ).filter(({ players }) => matchesRoster(players))
+  ).filter(
+    ({ tour, players }) => isWorldRapidBlitz(tour) && matchesRoster(players)
+  )
 }
 
 export default createIntegration<ChessTournament[], ChessParams>(
@@ -79,7 +87,7 @@ export default createIntegration<ChessTournament[], ChessParams>(
     name: 'Chess',
     description:
       'An event is included when a nationality or a player matches. Rounds are always included until Lichess publishes the players.',
-    tagline: 'Tournament rounds and games',
+    tagline: 'FIDE World Rapid & Blitz Championships',
     color: '#ffb92e',
 
     calendar: {
@@ -130,7 +138,9 @@ export default createIntegration<ChessTournament[], ChessParams>(
   {
     validate: ({ timeControls }) => {
       const valid = TIME_CONTROLS.map(option => option.value)
-      return timeControls?.some(value => !valid.includes(value))
+      // Existing subscriptions can still ask for classical
+      const accepted = [...valid, 'classical']
+      return timeControls?.some(value => !accepted.includes(value))
         ? `Invalid value for timeControls: must be one of ${valid.join(', ')}`
         : null
     },

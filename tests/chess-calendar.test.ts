@@ -2,7 +2,11 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { isolateChessHistory } from './chess-history.ts'
 import { withHistory } from '../src/integrations/chess/history.ts'
 import { generateIcsCalendar } from 'ts-ics'
-import { fetchPairings, resetState } from '../src/integrations/chess/api.ts'
+import {
+  fetchPairings,
+  isWorldRapidBlitz,
+  resetState,
+} from '../src/integrations/chess/api.ts'
 import chessIntegration from '../src/integrations/chess/definition.ts'
 import { tournamentsToEvents } from '../src/integrations/chess/events.ts'
 import {
@@ -58,7 +62,10 @@ const game2: ChessGame = {
   status: '*',
 }
 
-function makeTour(tc?: string, name = 'World Rapid | Open'): ChessTour {
+function makeTour(
+  tc?: string,
+  name = 'FIDE World Rapid Championship | Open'
+): ChessTour {
   return {
     id: 'tour1',
     name,
@@ -104,6 +111,40 @@ function eventsFor(
 ) {
   return tournamentsToEvents([tournament], params)
 }
+
+describe('chess tournament selection', () => {
+  const isIncluded = (name: string, tier = 5) =>
+    isWorldRapidBlitz({ ...makeTour(undefined, name), tier })
+
+  test.each([
+    'FIDE World Rapid & Blitz Championships 2026 | Rapid | Open | Boards 1-30',
+    'FIDE World Rapid & Blitz Championships 2026 | Rapid | Women',
+    'FIDE World Rapid & Blitz Championships 2026 Blitz | Stage 2 | Open',
+    'FIDE World Rapid & Blitz Championships 2024 | Blitz Women Knockout',
+    "2023 FIDE Women's World Rapid Championship",
+    '2022 FIDE World Blitz Championship | Boards 41+',
+    'FIDE World Blitz Championship 2021 (Upper Boards)',
+  ])('includes %s', name => {
+    expect(isIncluded(name)).toBe(true)
+  })
+
+  test.each([
+    'FIDE World Rapid and Blitz U7-U17 Chess Championships 2026 | Rapid | O17',
+    'FIDE World Rapid & Blitz Team Championships 2025 | Blitz (Pool A)',
+    'FIDE World Rapid Championship | G18',
+    'FIDE World Chess Championship 2026',
+    'FIDE Candidates 2026: Open',
+    'FIDE World Cup 2025 | Finals',
+    '54th Rilton Cup | Blitz',
+    'German Bundesliga 2026/27 (Schachbundesliga)',
+  ])('leaves out %s', name => {
+    expect(isIncluded(name)).toBe(false)
+  })
+
+  test('leaves out unofficial copies in low tiers', () => {
+    expect(isIncluded('FIDE World Rapid Championship 2026', 3)).toBe(false)
+  })
+})
 
 describe('chess time controls', () => {
   test.each([
@@ -179,7 +220,7 @@ describe('chess events per round', () => {
     expect(events).toHaveLength(2)
     expect(events[0]).toMatchObject({
       uid: 'lichess-round-r1',
-      summary: '♟️ World Rapid | Open – Round 1',
+      summary: '♟️ FIDE World Rapid Championship | Open – Round 1',
       location: 'Istanbul, Türkiye',
       url: 'https://l.org/r1',
       start: { date: new Date(START) },
@@ -452,7 +493,9 @@ describe('chess events per game', () => {
       summary: '♟️ Carlsen – Yuffa',
       url: 'https://l.org/r1/g1',
     })
-    expect(events[0]?.description).toContain('World Rapid | Open\nRound 1')
+    expect(events[0]?.description).toContain(
+      'FIDE World Rapid Championship | Open\nRound 1'
+    )
     expect(events[1]?.summary).toBe('♟️ Praggnanandhaa R – Caruana')
   })
 
@@ -494,7 +537,10 @@ describe('chess board sections', () => {
   const makeSection = (id: string, boards: string, games: ChessGame[]) =>
     makeTournament({
       tour: {
-        ...makeTour('15 min + 10 sec', `World Rapid | Open | ${boards}`),
+        ...makeTour(
+          '15 min + 10 sec',
+          `FIDE World Rapid Championship | Open | ${boards}`
+        ),
         id,
       },
       rounds: [
@@ -522,8 +568,8 @@ describe('chess board sections', () => {
     })
 
     expect(events.map(event => event.summary)).toEqual([
-      '♟️ World Rapid | Open – Round 1',
-      '♟️ World Rapid | Open – Round 2',
+      '♟️ FIDE World Rapid Championship | Open – Round 1',
+      '♟️ FIDE World Rapid Championship | Open – Round 2',
     ])
     expect(events[0]?.description).toContain('GM Yuffa')
     expect(events[1]?.description?.match(/Carlsen/g)).toHaveLength(1)
@@ -741,6 +787,7 @@ describe('chess endpoints', () => {
         ],
       },
       { tour: { ...makeTour('90 min'), id: `low-${id}`, tier: 3 }, rounds: [] },
+      { tour: { ...makeTour('3+2', 'Rilton Cup'), id: `o-${id}` }, rounds: [] },
     ]
     responses = {
       '/api/broadcast?nb=100': () =>
@@ -764,7 +811,7 @@ describe('chess endpoints', () => {
     resetState()
   })
 
-  test('requests only high tiers and nearby pairings, one at a time', async () => {
+  test('requests only the championship and nearby pairings, one at a time', async () => {
     const calls = await Promise.all([
       call('/api/chess/calendar.ics?players=1503014&showGames=true'),
       call('/api/chess/calendar.ics?players=1503014'),
@@ -772,7 +819,9 @@ describe('chess endpoints', () => {
 
     const [perGame, perRound] = await Promise.all(calls.map(r => r.text()))
     expect(perGame).toContain('SUMMARY:♟️ Carlsen – Yuffa')
-    expect(perRound).toContain('SUMMARY:♟️ World Rapid | Open – Round 1')
+    expect(perRound).toContain(
+      'SUMMARY:♟️ FIDE World Rapid Championship | Open – Round 1'
+    )
     expect(requested.toSorted()).toEqual(Object.keys(responses).toSorted())
     expect(maxActive).toBe(1)
   })
@@ -788,10 +837,17 @@ describe('chess endpoints', () => {
       finishedAt: startsAt + HOUR,
     }
     const tour = {
-      ...makeTour('3 min + 2 sec', 'Open | Boards 31+'),
+      ...makeTour(
+        '3 min + 2 sec',
+        'FIDE World Blitz Championship | Boards 31+'
+      ),
       id: 'history',
     }
-    const top = { ...tour, id: 'first', name: 'Open | Boards 1-30' }
+    const top = {
+      ...tour,
+      id: 'first',
+      name: 'FIDE World Blitz Championship | Boards 1-30',
+    }
     const future = {
       ...round,
       id: 'future',
@@ -840,6 +896,25 @@ describe('chess endpoints', () => {
       'BEGIN:VEVENT'
     )
     expect(requested.every(path => path === list)).toBe(true)
+  })
+
+  test('leaves out other tournaments saved by earlier versions', async () => {
+    const saved = makeTournament({
+      tour: { ...makeTour('3+2', '54th Rilton Cup | Blitz'), id: 'rilton' },
+      rounds: [
+        {
+          id: 'rilton1',
+          name: 'Round 1',
+          url: 'https://l.org/rilton1',
+          startsAt: Date.now() - HOUR,
+        },
+      ],
+    })
+    expect(withHistory([saved], [], new Map())).not.toHaveLength(0)
+
+    const calendar = await (await call('/api/chess/calendar.ics')).text()
+    expect(calendar).toContain('FIDE World Rapid Championship')
+    expect(calendar).not.toContain('Rilton')
   })
 
   test('a published roster still excludes a provisional round after delisting', async () => {
@@ -891,7 +966,7 @@ describe('chess endpoints', () => {
       const response = await call(`/api/chess/calendar.ics?${query}`)
       return /SUMMARY:.*/.exec(await response.text())?.[0]
     }
-    const round = 'SUMMARY:♟️ World Rapid | Open – Round 1'
+    const round = 'SUMMARY:♟️ FIDE World Rapid Championship | Open – Round 1'
     const game = 'SUMMARY:♟️ Carlsen – Yuffa'
 
     expect(await getSummary('')).toBe(round)

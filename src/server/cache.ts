@@ -14,6 +14,11 @@ type CacheValue = {
 }
 
 const cache = new Map<CacheKey, CacheValue>()
+const pending = new Map<CacheKey, Promise<{ text: string }>>()
+
+function fetchWithTimeout(url: string): Promise<Response> {
+  return fetch(url, { signal: AbortSignal.timeout(15_000) })
+}
 
 async function ensureCacheDir(): Promise<void> {
   await mkdir(cacheDir, { recursive: true })
@@ -35,46 +40,52 @@ export default async function request<T extends object>(
   url: string,
   integrationId: string,
   {
-    fetcher = fetch,
+    fetcher = fetchWithTimeout,
     parse = JSON.parse,
     maxAge = Infinity,
   }: RequestOptions<T> = {}
 ): Promise<T> {
-  const key: CacheKey = `${integrationId}-${url.toString()}`
-
+  const key: CacheKey = `${integrationId}-${url}`
   const cachedContent = await get(key)
-  if (cachedContent && hasValidCache(key, maxAge)) {
-    console.log(`Cache hit for ${url}`)
+  if (cachedContent !== null && hasValidCache(key, maxAge)) {
     return parse(cachedContent)
   }
 
-  console.log(`Cache miss for ${url}, fetching...`)
-  let response: Response
-  try {
-    response = await fetcher(url)
-  } catch (error) {
-    if (!cachedContent) throw error
-    console.warn(`Using stale cache for ${url} due to fetch error: ${error}`)
-    return parse(cachedContent)
-  }
-  if (response.ok) {
-    const text = await response.text()
+  // Share the network request, but give each consumer its own parsed data.
+  const existing = pending.get(key)
+  if (existing) return parse((await existing).text)
+
+  async function refresh() {
+    let text: string
+    try {
+      const response = await fetcher(url)
+      if (!response.ok) {
+        await response.body?.cancel()
+        throw new Error(
+          `Failed to fetch ${integrationId} (${response.status})`,
+          {
+            cause: response.status,
+          }
+        )
+      }
+      text = await response.text()
+    } catch (error) {
+      if (cachedContent === null) throw error
+      console.warn(`Using stale cache for ${integrationId}`)
+      return { text: cachedContent, data: parse(cachedContent) }
+    }
     const data = parse(text)
     await set(key, text)
-    console.log(`Fetched and cached ${url}`)
-    return data
+    return { text, data }
   }
 
-  if (cachedContent) {
-    console.warn(
-      `Using stale cache for ${url} due to fetch error: ${response.status} - ${response.statusText}`
-    )
-    return parse(cachedContent)
+  const result = refresh()
+  pending.set(key, result)
+  try {
+    return (await result).data
+  } finally {
+    pending.delete(key)
   }
-  throw new Error(
-    `Failed to fetch ${url} (${response.status}): ${response.statusText} ${await response.text()}`,
-    { cause: response.status }
-  )
 }
 
 /*
@@ -103,14 +114,11 @@ function hasValidCache(key: CacheKey, maxAge: number): boolean {
  * Store content in cache
  */
 async function set(key: CacheKey, content: string): Promise<void> {
-  const invalidPathCaracters = /[<>:"/\\|?*]/g
   await ensureCacheDir()
-  const path = join(
-    cacheDir,
-    `${key.replaceAll(invalidPathCaracters, '_')}.json`
-  )
-  cache.set(key, { isValid: true, storedAt: Date.now(), path })
+  const filename = new Bun.CryptoHasher('sha256').update(key).digest('hex')
+  const path = join(cacheDir, `${filename}.json`)
   await Bun.write(path, content)
+  cache.set(key, { isValid: true, storedAt: Date.now(), path })
 }
 
 /*

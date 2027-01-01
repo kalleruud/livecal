@@ -227,26 +227,26 @@ describe('chess events per round', () => {
 
     expect(events).toHaveLength(2)
     expect(events[0]).toMatchObject({
-      uid: 'lichess-round-r1',
-      summary: '♟️ FIDE World Rapid Championship | Open – Round 1',
-      location: 'Istanbul, Türkiye',
-      url: 'https://l.org/r1',
+      uid: { value: 'lichess-round-r1' },
+      summary: { value: '♟️ FIDE World Rapid Championship | Open – Round 1' },
+      location: { value: 'Istanbul, Türkiye' },
+      url: { value: 'https://l.org/r1' },
       start: { date: new Date(START) },
       end: { date: new Date(START + 65 * MINUTE) },
     })
-    expect(events[0]?.description).toContain(
+    expect(events[0]?.description?.value).toContain(
       'GM Carlsen, Magnus (NOR, 2804) – GM Yuffa, Daniil (ESP, 2577)'
     )
   })
 
   test('nationality and player filters add together', () => {
     const [norwegian] = eventsFor({ nationalities: ['nor'] })
-    expect(norwegian?.description).toContain('Carlsen')
-    expect(norwegian?.description).not.toContain('Caruana')
+    expect(norwegian?.description?.value).toContain('Carlsen')
+    expect(norwegian?.description?.value).not.toContain('Caruana')
 
     const [both] = eventsFor({ nationalities: ['NOR'], players: ['2020009'] })
-    expect(both?.description).toContain('Carlsen')
-    expect(both?.description).toContain('Caruana')
+    expect(both?.description?.value).toContain('Carlsen')
+    expect(both?.description?.value).toContain('Caruana')
   })
 
   test('time control narrows the result', () => {
@@ -257,7 +257,7 @@ describe('chess events per round', () => {
   test('lists expected players by rating until pairings are published', () => {
     const round2 = eventsFor({ nationalities: ['USA', 'NOR'] })[1]
 
-    expect(round2?.description).toContain(
+    expect(round2?.description?.value).toContain(
       'Pairings not published. Expected players:\nGM Carlsen, Magnus (NOR, 2804)\nGM Caruana, Fabiano (USA, 2792)'
     )
   })
@@ -266,7 +266,7 @@ describe('chess events per round', () => {
     const tournament = makeTournament({ games: new Map([['r1', [game2]]]) })
     const events = eventsFor({ players: ['1503014'] }, tournament)
 
-    expect(events.map(event => event.uid)).toEqual(['lichess-round-r2'])
+    expect(events.map(event => event.uid.value)).toEqual(['lichess-round-r2'])
   })
 
   test('shows rounds until the contestants are published', () => {
@@ -314,8 +314,8 @@ describe('chess events per round', () => {
     })
     const [event] = eventsFor({}, tournament)
 
-    expect(event?.summary).toStartWith('✅')
-    expect(event?.description).toContain('(NOR, 2804) ½-½ GM Yuffa')
+    expect(event?.summary?.value).toStartWith('✅')
+    expect(event?.description?.value).toContain('(NOR, 2804) ½-½ GM Yuffa')
   })
 
   test('shortens long game lists', () => {
@@ -325,7 +325,9 @@ describe('chess events per round', () => {
     }))
     const tournament = makeTournament({ games: new Map([['r1', games]]) })
 
-    expect(eventsFor({}, tournament)[0]?.description).toEndWith('… and 5 more')
+    expect(eventsFor({}, tournament)[0]?.description?.value).toEndWith(
+      '… and 5 more'
+    )
   })
 })
 
@@ -379,12 +381,12 @@ describe('length of finished chess events', () => {
   test('a round is over when all results are in, before Lichess closes it', () => {
     const finished = finish(undefined, [12, 58])
     expect(lengths(finished)).toEqual([58])
-    expect(eventsFor({}, finished)[0]?.summary).toStartWith('✅')
+    expect(eventsFor({}, finished)[0]?.summary?.value).toStartWith('✅')
 
     const [pairings] = finished.pairings.values()
     pairings?.games.push({ ...game1, status: '*' })
     expect(lengths(finished)).toEqual([65])
-    expect(eventsFor({}, finished)[0]?.summary).toStartWith('♟️')
+    expect(eventsFor({}, finished)[0]?.summary?.value).toStartWith('♟️')
   })
 
   test('adds up the games of a match, but not a duplicated game', () => {
@@ -424,8 +426,10 @@ describe('chess partial pairings', () => {
     showGames => {
       const events = eventsFor({ showGames, players: ['1503014'] }, tournament)
 
-      expect(events[0]?.uid).toBe('lichess-round-r1')
-      expect(events[0]?.description).toContain('Expected players:\nGM Carlsen')
+      expect(events[0]?.uid.value).toBe('lichess-round-r1')
+      expect(events[0]?.description?.value).toContain(
+        'Expected players:\nGM Carlsen'
+      )
     }
   )
 
@@ -435,7 +439,7 @@ describe('chess partial pairings', () => {
       tournament
     )
 
-    expect(events.map(event => event.uid)).toEqual([
+    expect(events.map(event => event.uid.value)).toEqual([
       'lichess-game-g2',
       'lichess-round-r2',
     ])
@@ -448,8 +452,8 @@ test('omits the pairing notice when all selected players are paired', () => {
   })
   const [event] = eventsFor({ players: ['1503014'] }, tournament)
 
-  expect(event?.description).toContain('GM Yuffa')
-  expect(event?.description).not.toContain('Pairings not published')
+  expect(event?.description?.value).toContain('GM Yuffa')
+  expect(event?.description?.value).not.toContain('Pairings not published')
 })
 
 describe('chess placeholder pairings', () => {
@@ -469,7 +473,7 @@ describe('chess placeholder pairings', () => {
           ],
         ]),
       })
-    ).map(event => event.uid)
+    ).map(event => event.uid.value)
 
   test('ignores a copy of the previous round', () => {
     expect(getUids([game2, game1])).toEqual([
@@ -492,25 +496,25 @@ describe('chess events per game', () => {
   test('creates one event per matching game', () => {
     const events = eventsFor({ showGames: true, nationalities: ['NOR', 'USA'] })
 
-    expect(events.map(event => event.uid)).toEqual([
+    expect(events.map(event => event.uid.value)).toEqual([
       'lichess-game-g1',
       'lichess-game-g2',
       'lichess-round-r2',
     ])
     expect(events[0]).toMatchObject({
-      summary: '♟️ Carlsen – Yuffa',
-      url: 'https://l.org/r1/g1',
+      summary: { value: '♟️ Carlsen – Yuffa' },
+      url: { value: 'https://l.org/r1/g1' },
     })
-    expect(events[0]?.description).toContain(
+    expect(events[0]?.description?.value).toContain(
       'FIDE World Rapid Championship | Open\nRound 1'
     )
-    expect(events[1]?.summary).toBe('♟️ Praggnanandhaa R – Caruana')
+    expect(events[1]?.summary?.value).toBe('♟️ Praggnanandhaa R – Caruana')
   })
 
   test('excludes other games in the round', () => {
     const events = eventsFor({ showGames: true, players: ['1503014'] })
 
-    expect(events.map(event => event.uid)).toEqual([
+    expect(events.map(event => event.uid.value)).toEqual([
       'lichess-game-g1',
       'lichess-round-r2',
     ])
@@ -521,16 +525,16 @@ describe('chess events per game', () => {
       games: new Map([['r1', [{ ...game1, status: '1-0' }]]]),
     })
 
-    expect(eventsFor({ showGames: true }, tournament)[0]?.summary).toBe(
+    expect(eventsFor({ showGames: true }, tournament)[0]?.summary?.value).toBe(
       '✅ Carlsen 1-0 Yuffa'
     )
   })
 
   test('generates valid ICS output', () => {
     const ics = generateIcsCalendar({
-      version: '2.0',
-      prodId: '-//Livecal//Chess//EN',
-      name: 'Chess',
+      version: { value: '2.0' },
+      prodId: { value: '-//Livecal//Chess//EN' },
+      names: [{ value: 'Chess' }],
       events: eventsFor({ showGames: true, players: ['1503014'] }),
     })
 
@@ -575,23 +579,23 @@ describe('chess board sections', () => {
       players: ['1503014'],
     })
 
-    expect(events.map(event => event.summary)).toEqual([
+    expect(events.map(event => event.summary?.value)).toEqual([
       '♟️ FIDE World Rapid Championship | Open – Round 1',
       '♟️ FIDE World Rapid Championship | Open – Round 2',
     ])
-    expect(events[0]?.description).toContain('GM Yuffa')
-    expect(events[1]?.description?.match(/Carlsen/g)).toHaveLength(1)
+    expect(events[0]?.description?.value).toContain('GM Yuffa')
+    expect(events[1]?.description?.value?.match(/Carlsen/g)).toHaveLength(1)
   })
 
   test('keeps UIDs stable and links each game to its own section', () => {
     const uids = [
       [top, rest],
       [rest, top],
-    ].map(sections => tournamentsToEvents(sections, {}).map(e => e.uid))
+    ].map(sections => tournamentsToEvents(sections, {}).map(e => e.uid.value))
     expect(uids[0]).toEqual(uids[1] as string[])
 
     const games = tournamentsToEvents([top, rest], { showGames: true })
-    expect(games.find(e => e.uid === 'lichess-game-g1')?.url).toBe(
+    expect(games.find(e => e.uid.value === 'lichess-game-g1')?.url?.value).toBe(
       'https://l.org/r1/g1'
     )
   })
@@ -618,12 +622,14 @@ describe('chess board sections', () => {
     const events = tournamentsToEvents([unpublished, rest], {
       players: ['1503014', '2020009'],
     })
-    const round1 = events.find(e => e.uid === 'lichess-round-a1')
+    const round1 = events.find(e => e.uid.value === 'lichess-round-a1')
 
-    expect(round1?.description).toContain('Expected players:\nGM Carlsen')
-    expect(round1?.description?.split('Expected players')[1]).not.toContain(
-      'Caruana'
+    expect(round1?.description?.value).toContain(
+      'Expected players:\nGM Carlsen'
     )
+    expect(
+      round1?.description?.value?.split('Expected players')[1]
+    ).not.toContain('Caruana')
   })
 
   test('merges a round that the first section lacks', () => {
@@ -634,7 +640,7 @@ describe('chess board sections', () => {
       { players: ['1503014'] }
     )
 
-    expect(events.map(event => event.uid)).toEqual([
+    expect(events.map(event => event.uid.value)).toEqual([
       'lichess-round-a1',
       'lichess-round-b2',
     ])
@@ -647,7 +653,7 @@ describe('chess board sections', () => {
       players: ['1503014'],
     })
 
-    expect(events.map(event => event.uid)).toContain('lichess-round-b1')
+    expect(events.map(event => event.uid.value)).toContain('lichess-round-b1')
   })
 
   test('uses a known start time and keeps distant rounds apart', () => {

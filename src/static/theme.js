@@ -12,7 +12,7 @@ export function findTheme(value) {
   return THEMES.find(theme => theme.value === value) ?? THEMES[0]
 }
 
-/** Index.html applies the saved theme before first paint in the same way. */
+/** theme-init.js applies the saved theme before first paint in the same way. */
 function applyTheme({ value }) {
   const root = document.documentElement
   if (value === 'system') delete root.dataset.theme

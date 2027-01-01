@@ -76,7 +76,7 @@ function getEnds(races: Race[], season?: string): Record<string, string> {
   })
   return Object.fromEntries(
     (calendar.events ?? []).map(event => [
-      event.uid,
+      event.uid.value,
       event.end?.date.toISOString().slice(11, 19) ?? '',
     ])
   )

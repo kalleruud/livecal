@@ -35,17 +35,7 @@
       type="font/woff2"
       href="/static/fonts/schibsted-grotesk.woff2"
       crossorigin />
-    <script>
-      // Runs before first paint, so a saved theme never flashes
-      try {
-        const theme = JSON.parse(localStorage.getItem('livecal:theme'))
-        if (theme === 'light' || theme === 'dark') {
-          document.documentElement.dataset.theme = theme
-        }
-      } catch {
-        // Fall back to the system theme
-      }
-    </script>
+    <script src="/static/theme-init.js"></script>
     <link rel="stylesheet" href="/static/app.css" />
     <script type="module" src="/static/app.js"></script>
   </head>
@@ -84,7 +74,7 @@
             </div>
             <div id="pad"></div>
           </div>
-          <form id="filters" class="filters" onsubmit="return false"></form>
+          <form id="filters" class="filters"></form>
           <div class="actions">
             <div id="actions" class="buttons"></div>
             <p id="url" class="url" tabindex="0" aria-label="Calendar link"></p>

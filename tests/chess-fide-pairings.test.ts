@@ -364,7 +364,11 @@ describe('FIDE pairings in the calendar', () => {
       params
     )
     const ics = unfold(
-      generateIcsCalendar({ version: '2.0', prodId: 'x', events })
+      generateIcsCalendar({
+        version: { value: '2.0' },
+        prodId: { value: 'x' },
+        events,
+      })
     )
     expect(ics).toContain(`UID:lichess-round-${round.id}`)
     expect(ics).toContain('Expected players')

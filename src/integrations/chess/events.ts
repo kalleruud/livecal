@@ -183,7 +183,7 @@ function roundToEvents(
   const common = {
     stamp: { date: new Date() },
     start: { date: new Date(round.startsAt) },
-    location: tour.info?.location,
+    location: tour.info?.location ? { value: tour.info.location } : undefined,
   }
   const details = describeTour(tour, round)
 
@@ -191,10 +191,14 @@ function roundToEvents(
     return matchingGames.map(game => ({
       ...common,
       end: { date: getEnd(tournament, round, 'game', game.duration) },
-      uid: `lichess-game-${game.id}`,
-      summary: `${isFinished(game) ? '✅' : '♟️'} ${formatGame(game, shortName)}`,
-      description: `${formatGame(game, describePlayer)}\n\n${details}`,
-      url: game.url,
+      uid: { value: `lichess-game-${game.id}` },
+      summary: {
+        value: `${isFinished(game) ? '✅' : '♟️'} ${formatGame(game, shortName)}`,
+      },
+      description: {
+        value: `${formatGame(game, describePlayer)}\n\n${details}`,
+      },
+      url: { value: game.url },
     }))
   }
 
@@ -204,28 +208,32 @@ function roundToEvents(
     {
       ...common,
       end: { date: getEnd(tournament, round, 'round', duration) },
-      uid: `lichess-round-${round.id}`,
-      summary: `${isOver ? '✅' : '♟️'} ${tour.name} – ${round.name}`,
-      description: [
-        details,
-        matchingGames.length > 0 &&
-          formatList(
-            'Games:',
-            matchingGames.map(game => formatGame(game, describePlayer))
-          ),
-        (unpaired.length > 0 || matchingGames.length === 0) &&
-          formatList(
-            unpaired.length > 0
-              ? 'Pairings not published. Expected players:'
-              : 'Pairings not published.',
-            unpaired
-              .toSorted((a, b) => (b.rating ?? 0) - (a.rating ?? 0))
-              .map(describePlayer)
-          ),
-      ]
-        .filter(Boolean)
-        .join('\n\n'),
-      url: round.url,
+      uid: { value: `lichess-round-${round.id}` },
+      summary: {
+        value: `${isOver ? '✅' : '♟️'} ${tour.name} – ${round.name}`,
+      },
+      description: {
+        value: [
+          details,
+          matchingGames.length > 0 &&
+            formatList(
+              'Games:',
+              matchingGames.map(game => formatGame(game, describePlayer))
+            ),
+          (unpaired.length > 0 || matchingGames.length === 0) &&
+            formatList(
+              unpaired.length > 0
+                ? 'Pairings not published. Expected players:'
+                : 'Pairings not published.',
+              unpaired
+                .toSorted((a, b) => (b.rating ?? 0) - (a.rating ?? 0))
+                .map(describePlayer)
+            ),
+        ]
+          .filter(Boolean)
+          .join('\n\n'),
+      },
+      url: { value: round.url },
     },
   ]
 }

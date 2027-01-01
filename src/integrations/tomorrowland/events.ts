@@ -47,23 +47,23 @@ export function performanceToEvent(
     endDateNextDay.setDate(endDateNextDay.getDate() + 1)
 
     return {
-      uid: performance.id,
+      uid: { value: performance.id },
       stamp: { date: new Date() },
       start: { type: 'DATE', date: startTime },
       end: { type: 'DATE', date: endDateNextDay },
-      summary: `🎵 ${performance.name}`,
-      description: descriptionParts.join('\n'),
-      location: performance.stage.name,
+      summary: { value: `🎵 ${performance.name}` },
+      description: { value: descriptionParts.join('\n') },
+      location: { value: performance.stage.name },
     }
   }
 
   return {
-    uid: performance.id,
+    uid: { value: performance.id },
     stamp: { date: new Date() },
     start: { date: startTime },
     end: { date: endTime },
-    summary: `🎵 ${performance.name}`,
-    description: descriptionParts.join('\n'),
-    location: performance.stage.name,
+    summary: { value: `🎵 ${performance.name}` },
+    description: { value: descriptionParts.join('\n') },
+    location: { value: performance.stage.name },
   }
 }

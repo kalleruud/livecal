@@ -32,7 +32,7 @@ function toPreviewEvent({
   summary,
   location,
 }: IcsEvent): PreviewEvent {
-  const details = { title: summary, location }
+  const details = { title: summary?.value ?? '', location: location?.value }
   if (start.type !== 'DATE') {
     return {
       start: start.date.toISOString(),

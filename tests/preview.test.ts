@@ -11,11 +11,11 @@ const NOW = new Date('2026-12-26T17:00:00Z')
 
 function timed(summary: string, start: string, end: string) {
   return {
-    uid: summary,
+    uid: { value: summary },
     stamp: { date: NOW },
     start: { date: new Date(start) },
     end: { date: new Date(end) },
-    summary,
+    summary: { value: summary },
   }
 }
 
@@ -129,7 +129,7 @@ describe('preview endpoint', () => {
         timed('b', '2999-01-02T10:00Z', '2999-01-02T11:00Z'),
       ],
       toEvents: (events, { category }) =>
-        events.filter(event => !category || event.summary === category),
+        events.filter(event => !category || event.summary?.value === category),
     },
     { validate: ({ category }) => (category === 'b' ? 'B is closed' : null) }
   )

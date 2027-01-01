@@ -1,0 +1,6 @@
+*
+!package.json
+!bun.lock
+!src/
+src/**/*.md
+src/**/*.postman_collection.json

@@ -4,11 +4,13 @@ services:
     container_name: livecal
     restart: unless-stopped
     ports:
-      - '6699:${PORT:-6699}'
+      - '${BIND_ADDRESS:-127.0.0.1}:6699:${PORT:-6699}'
     env_file:
       - .env
+    environment:
+      CACHE_DIR: /app/cache
     volumes:
-      - livecal-cache:${CACHE_DIR}
+      - livecal-cache:/app/cache
     healthcheck:
       test:
         [

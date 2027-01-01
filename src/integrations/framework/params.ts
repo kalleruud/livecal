@@ -56,10 +56,7 @@ export interface DynamicSelectParam<TParams> {
 
 /** Union of all parameter types */
 export type ParamDef<TParams = Record<string, unknown>> =
-  | TextParam
-  | SelectParam
-  | CheckboxParam
-  | DynamicSelectParam<TParams>
+  TextParam | SelectParam | CheckboxParam | DynamicSelectParam<TParams>
 
 /** Schema mapping param names to their definitions */
 export type ParamSchema<TParams> = {
@@ -68,8 +65,7 @@ export type ParamSchema<TParams> = {
 
 /** Result of parsing and validating params */
 export type ParseResult<TParams> =
-  | { success: true; params: TParams }
-  | { success: false; error: string }
+  { success: true; params: TParams } | { success: false; error: string }
 
 /**
  * Parse and validate raw query params against a schema.

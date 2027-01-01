@@ -6,8 +6,6 @@ Fetches data from [IBU Biathlon World Cup](https://www.biathlonworld.com/calenda
 
 **Endpoint:** `webcal://<origin>/api/ibu/wc.ics`
 
-> The public GrapQL endpoint uses bearer token `9bYWlnEcduhVyQMnePDHl-6rvPmqxLu-mnCFdq9AgIw`.
-
 ## Features
 
 - Fetches all competitions for each Event
@@ -31,7 +29,7 @@ All parameters are optional.
 
 > **Note:** Returns `400 Bad Request` if both `includeEvents` and `includeComps` are `false`.
 
-When `season` is set, the previous season is also loaded to estimate when races end. It is not shown in the calendar.
+Use four digits for consecutive years, such as `2627`. The legacy `all` value is also accepted. When a season ID is set, the previous season is also loaded to estimate when races end. It is not shown in the calendar.
 
 ### Season ID Format
 

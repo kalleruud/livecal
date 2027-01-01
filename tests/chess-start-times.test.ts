@@ -344,7 +344,7 @@ describe('late rounds in the calendar', () => {
       showGames: true,
     })[2]
 
-    expect(event?.description).toContain('Running about 30 min late')
+    expect(event?.description?.value).toContain('Running about 30 min late')
     expect(time(event?.end?.date)).toBe('15:00')
   })
 

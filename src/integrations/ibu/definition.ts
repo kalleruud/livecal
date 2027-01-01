@@ -21,7 +21,7 @@ function getAvailableSeasons(): string[] {
 
 /** Add the season before the requested one, to estimate when races end */
 function withPreviousSeason(season: string): string[] {
-  if (!/^\d{4}$/.test(season)) return [season]
+  if (season === 'all') return [season]
   const startYear = Number(season.slice(0, 2))
   const previousStartYear = String((startYear + 99) % 100).padStart(2, '0')
   return [`${previousStartYear}${season.slice(0, 2)}`, season]
@@ -73,6 +73,14 @@ export default createIntegration<LoadedData, IBUQueryParams>(
         type: 'text',
         label: 'Season',
         placeholder: 'e.g. 2627',
+        validate: value => {
+          // Keep the legacy "all" subscription and century rollover (9900).
+          if (value === 'all') return null
+          const end = (Number(value.slice(0, 2)) + 1) % 100
+          return /^\d{4}$/.test(value) && Number(value.slice(2)) === end
+            ? null
+            : 'Use consecutive season years, e.g. 2627'
+        },
         description: 'Leave empty for this season and the last.',
       },
     },

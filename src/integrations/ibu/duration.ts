@@ -31,7 +31,7 @@ export function parseTotalTime(totalTime: string): number {
 
   if (parts.length === 2) {
     // Format: MM:SS.s
-    const [minutes, seconds] = parts
+    const [minutes = '', seconds = ''] = parts
     return (
       (Number.parseInt(minutes, 10) * 60 + Number.parseFloat(seconds)) * 1000
     )
@@ -39,7 +39,7 @@ export function parseTotalTime(totalTime: string): number {
 
   if (parts.length === 3) {
     // Format: H:MM:SS.s
-    const [hours, minutes, seconds] = parts
+    const [hours = '', minutes = '', seconds = ''] = parts
     return (
       (Number.parseInt(hours, 10) * 3600 +
         Number.parseInt(minutes, 10) * 60 +

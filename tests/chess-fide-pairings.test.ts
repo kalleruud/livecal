@@ -72,6 +72,8 @@ beforeEach(async () => {
   resetState()
   resetFideState()
   await invalidate(`chess-${FEED}`)
+  // Other test files use the same tournament with other players
+  await invalidate(`chess-${LICHESS}/broadcast/${topTour.id}/players`)
   await invalidate(`chess-${LICHESS}/api/broadcast?nb=100`)
   requested = []
   globalThis.fetch = (async (url: string) => {

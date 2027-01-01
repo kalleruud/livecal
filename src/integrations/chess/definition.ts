@@ -19,6 +19,7 @@ import type {
   ChessParams,
   ChessPlayer,
   ChessTournament,
+  ChessTourWithRounds,
 } from './types.ts'
 
 /** Pairings are published shortly before play, so look no further ahead. */
@@ -30,8 +31,13 @@ const TIME_CONTROLS = [
   { value: 'blitz', label: 'Blitz' },
 ]
 
+async function fetchActive(): Promise<ChessTourWithRounds[]> {
+  const listed = await fetchTournaments()
+  return [...listed, ...(await fetchMissed(listed))]
+}
+
 async function fetchPlayerOptions() {
-  const active = await fetchTournaments()
+  const active = await fetchActive()
   const activeIds = active.map(({ tour }) => tour.id)
   // Between championships, offer the players of the last one
   const players = withHistory([], activeIds, new Map())
@@ -53,8 +59,7 @@ async function fetchPlayerOptions() {
 async function fetchData(params: ChessParams): Promise<ChessTournament[]> {
   const horizon = Date.now() + PAIRING_HORIZON_MS
   const tournaments: ChessTournament[] = []
-  const listed = await fetchTournaments()
-  const active = [...listed, ...(await fetchMissed(listed))]
+  const active = await fetchActive()
   const skipped = new Map<string, ChessPlayer[]>()
   // Rounds are published before the contestants, so keep those without any.
   const matchesRoster = (players: ChessPlayer[]) =>

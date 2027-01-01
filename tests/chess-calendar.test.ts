@@ -1017,6 +1017,22 @@ describe('chess endpoints', () => {
       expect(requested).toEqual([path])
     })
 
+    test('offers their players before any calendar is fetched', async () => {
+      const options = await call('/api/chess/options?field=players')
+      expect(await options.text()).toContain('Carlsen, Magnus (NOR)')
+    })
+
+    test('skips a tournament that Lichess has removed', async () => {
+      // No earlier test may have left a cached copy to fall back on
+      const removed = spyOn(Bun, 'file').mockReturnValue({
+        exists: async () => false,
+      } as unknown as ReturnType<typeof Bun.file>)
+      delete responses['/api/broadcast/ohoeQnUv']
+      const events = await calendar().finally(() => removed.mockRestore())
+      expect(events).toContain('UID:lichess-round-PVuyLaQd')
+      expect(events).not.toContain('UID:lichess-round-ohoeQnUv')
+    })
+
     test('does not fetch them again after the history expires', async () => {
       await calendar()
       setSystemTime(new Date('2027-04-01T12:00:00Z'))

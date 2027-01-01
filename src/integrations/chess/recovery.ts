@@ -23,6 +23,16 @@ const MISSED = [
  */
 const RECOVER_UNTIL = Date.UTC(2027, 2, 28)
 
+/** A tournament that Lichess has removed may not break the calendar. */
+async function fetchUnlessRemoved(id: string): Promise<ChessTourWithRounds[]> {
+  try {
+    return [await fetchTournament(id)]
+  } catch (error) {
+    if (error instanceof Error && error.cause === 404) return []
+    throw error
+  }
+}
+
 /** Missed tournaments that are neither listed by Lichess nor saved yet. */
 export async function fetchMissed(
   listed: ChessTourWithRounds[]
@@ -34,5 +44,5 @@ export async function fetchMissed(
     ...getSavedIds(),
   ])
   const missing = MISSED.filter(id => !known.has(id))
-  return Promise.all(missing.map(fetchTournament))
+  return (await Promise.all(missing.map(fetchUnlessRemoved))).flat()
 }

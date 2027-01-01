@@ -72,7 +72,8 @@ export default async function request<T extends object>(
     return parse(cachedContent)
   }
   throw new Error(
-    `Failed to fetch ${url} (${response.status}): ${response.statusText} ${await response.text()}`
+    `Failed to fetch ${url} (${response.status}): ${response.statusText} ${await response.text()}`,
+    { cause: response.status }
   )
 }
 

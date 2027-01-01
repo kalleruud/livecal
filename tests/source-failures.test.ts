@@ -86,3 +86,27 @@ describe('failed sources', () => {
     }
   })
 })
+
+test('validates seasons on both endpoints before loading any source', async () => {
+  request.mockClear()
+  for (const path of ['/api/ibu/wc.ics', '/api/ibu/preview']) {
+    for (const season of ['2026', '2600', 'winter', '2627 extra']) {
+      expect((await get(ibu, `${path}?season=${season}`)).status).toBe(400)
+    }
+  }
+  expect(request).not.toHaveBeenCalled()
+})
+
+test('validates picker dependencies before loading any source', async () => {
+  request.mockClear()
+  for (const query of [
+    'field=artists',
+    'field=artists&weekend=W3',
+    'field=stages&weekend=other',
+  ]) {
+    expect(
+      (await get(tomorrowland, `/api/tomorrowland/options?${query}`)).status
+    ).toBe(400)
+  }
+  expect(request).not.toHaveBeenCalled()
+})

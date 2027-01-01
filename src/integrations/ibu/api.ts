@@ -20,7 +20,7 @@ export async function fetchEvents(
     seasonIds.map(async seasonId => {
       try {
         const events = await request<IBUEvent[]>(
-          `${BASE_URL}/Events?SeasonId=${seasonId}`,
+          `${BASE_URL}/Events?SeasonId=${encodeURIComponent(seasonId)}`,
           INTEGRATION_ID
         )
         map.set(seasonId, events)
@@ -41,7 +41,7 @@ export async function fetchCompetitions(
     events.map(async event => {
       try {
         let competitions = await request<IBUCompetition[]>(
-          `${BASE_URL}/Competitions?EventId=${event.EventId}&Language=EN`,
+          `${BASE_URL}/Competitions?EventId=${encodeURIComponent(event.EventId)}&Language=EN`,
           INTEGRATION_ID
         )
         if (gender) {
@@ -74,7 +74,7 @@ export async function fetchResults(
     competitionsWithData.map(async competition => {
       try {
         const data = await request<IBUResultsResponse>(
-          `${BASE_URL}/Results?RaceId=${competition.RaceId}&Language=en`,
+          `${BASE_URL}/Results?RaceId=${encodeURIComponent(competition.RaceId)}&Language=en`,
           INTEGRATION_ID
         )
         if (data.Results && data.Results.length > 0) {

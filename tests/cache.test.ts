@@ -60,3 +60,29 @@ describe('cache request options', () => {
     ).toEqual({ ok: true })
   })
 })
+
+test('concurrent cache misses share a fetch and return independent objects', async () => {
+  const url = uniqueUrl()
+  let count = 0
+  const fetcher = async () => Response.json({ count: ++count })
+  const read = () => request(url, 'test', { fetcher })
+  const [first, second] = await Promise.all([read(), read()])
+  expect(count).toBe(1)
+  expect(first).toEqual(second)
+  expect(first).not.toBe(second)
+})
+
+test('failed refreshes omit URLs and response bodies and allow retry', async () => {
+  const url = uniqueUrl()
+  const fetcher = async () =>
+    new Response('private upstream details', { status: 404 })
+  await expect(request(url, 'test', { fetcher })).rejects.toMatchObject({
+    message: 'Failed to fetch test (404)',
+    cause: 404,
+  })
+  expect(
+    await request(url, 'test', {
+      fetcher: async () => Response.json({ ok: true }),
+    })
+  ).toEqual({ ok: true })
+})

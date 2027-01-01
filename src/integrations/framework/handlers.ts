@@ -1,6 +1,10 @@
 import type { IcsCalendar, IcsEvent } from 'ts-ics'
 import { generateIcsCalendar } from 'ts-ics'
-import { type CustomValidator, type ParamDef, parseParams } from './params.ts'
+import {
+  type CustomValidator,
+  type ParamSchema,
+  parseParams,
+} from './params.ts'
 import { createPreview } from './preview.ts'
 import type { CalendarIntegration } from './types.ts'
 
@@ -102,48 +106,23 @@ export function createOptionsHandler<TData, TParams>(
       return new Response('Missing required parameter: field', { status: 400 })
     }
 
-    // Find the param definition
-    const paramDef = definition.params[field as keyof TParams] as
-      ParamDef<TParams> | undefined
-
-    if (!paramDef) {
-      return new Response(`Unknown field: ${field}`, { status: 400 })
+    if (!Object.hasOwn(definition.params, field)) {
+      return new Response('Unknown field', { status: 400 })
     }
-
+    const paramDef = definition.params[field as keyof TParams]
     if (paramDef.type !== 'dynamic-select') {
-      return new Response(`Field ${field} is not a dynamic-select`, {
-        status: 400,
-      })
+      return new Response('Expected a dynamic-select field', { status: 400 })
     }
 
-    // Extract dependency values from query params
-    const partialParams: Partial<TParams> = {}
-    if (paramDef.dependsOn) {
-      for (const dep of paramDef.dependsOn) {
-        const value = url.searchParams.get(dep as string)
-        if (value) {
-          partialParams[dep] = value as TParams[typeof dep]
-        }
-      }
+    // Only the declared dependencies are required to populate the picker.
+    const schema = {} as ParamSchema<Partial<TParams>>
+    for (const dep of paramDef.dependsOn ?? []) {
+      schema[dep] = definition.params[dep]
     }
+    const result = parseParams(Object.fromEntries(url.searchParams), schema)
+    if (!result.success) return new Response(result.error, { status: 400 })
 
-    // Validate required dependencies
-    if (paramDef.dependsOn) {
-      for (const dep of paramDef.dependsOn) {
-        const depDef = definition.params[dep] as ParamDef<TParams> | undefined
-        if (depDef && 'required' in depDef && depDef.required) {
-          if (!partialParams[dep]) {
-            return new Response(`Missing required dependency: ${String(dep)}`, {
-              status: 400,
-            })
-          }
-        }
-      }
-    }
-
-    // Fetch options
-    const options = await paramDef.fetchOptions(partialParams)
-
+    const options = await paramDef.fetchOptions(result.params)
     return Response.json({ options })
   }
 }

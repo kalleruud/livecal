@@ -213,12 +213,14 @@ function onNavigate() {
 }
 
 function sheetLink({ id, name, tagline, color }) {
-  return h(
+  const link = h(
     'a',
-    { class: 'sheet', href: `#${id}`, style: `--paper: ${color}` },
+    { class: 'sheet', href: `#${id}` },
     h('strong', {}, name),
     tagline ? h('span', {}, tagline) : null
   )
+  link.style.setProperty('--paper', color)
+  return link
 }
 
 function registerServiceWorker() {
@@ -237,6 +239,7 @@ function registerServiceWorker() {
   })
 }
 
+find('filters').addEventListener('submit', event => event.preventDefault())
 find('header-actions').append(createInstallButton(), createThemeMenu())
 find('calendar-list').append(...calendars.map(sheetLink))
 find('back').append(icon('arrow-left'))

@@ -4,7 +4,7 @@ import { h, iconButton } from './dom.js'
 export function openDialog(title, content, { color } = {}) {
   const dialog = h(
     'dialog',
-    { 'aria-label': title, style: color && `--paper: ${color}` },
+    { 'aria-label': title },
     h(
       'div',
       { class: 'dialog-body' },
@@ -17,6 +17,7 @@ export function openDialog(title, content, { color } = {}) {
       ...content
     )
   )
+  if (color) dialog.style.setProperty('--paper', color)
   // The body covers the dialog, so only the backdrop hits the element itself
   dialog.addEventListener('click', event => {
     if (event.target === dialog) dialog.close()

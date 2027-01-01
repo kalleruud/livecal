@@ -292,76 +292,30 @@ Test files are named `{integration}-calendar.test.ts` and test the `buildCalenda
 
 ## Docker
 
-### Building the Image
+Build and run a local image with the port published only on the host.
 
 ```bash
-# Build production image
 docker build -t livecal .
-
-# Run container
-docker run -p 6699:6699 livecal
+docker run -p 127.0.0.1:6699:6699 livecal
 ```
 
-### Dockerfile
+The [Dockerfile](Dockerfile) installs production dependencies and runs as
+`bun`. The [Compose configuration](docker-compose.yml) uses the published
+image and mounts the named cache volume at `/app/cache`. Before upgrading an
+existing volume, back it up and ensure the container's `bun` user can write
+the directory and its contents, including `chess.sqlite`. Keep this directory
+dedicated to Livecal. Scheduled cleanup removes JSON files.
 
-```dockerfile
-# Build stage
-FROM oven/bun:1 AS builder
-WORKDIR /app
-COPY package.json bun.lock ./
-RUN bun install --frozen-lockfile
-COPY . .
-RUN bun run build
+### Cloudflare Tunnel
 
-# Production stage
-FROM oven/bun:1-slim
-WORKDIR /app
+- If `cloudflared` runs on the Docker host, point it at
+  `http://127.0.0.1:6699`. Compose defaults to this loopback binding.
+- If it runs in another container, put the two services on a shared private
+  Docker network, remove the port publication and use `http://livecal:6699`
+  with the default internal port.
+- For a connector on a different machine, set `BIND_ADDRESS` in the Compose
+  environment to the host's private address and restrict access to the
+  connector in the firewall. Keep the origin port closed to the Internet.
 
-# Create non-root user
-RUN addgroup --system --gid 1001 nodejs && \
-    adduser --system --uid 1001 bunjs
-USER bunjs
-
-COPY --from=builder --chown=bunjs:nodejs /app/dist ./dist
-COPY --from=builder --chown=bunjs:nodejs /app/package.json ./
-
-# Create cache directory
-RUN mkdir -p /app/cache
-
-ENV NODE_ENV=production
-ENV PORT=6699
-
-EXPOSE 6699
-
-CMD ["bun", "run", "dist/index.js"]
-```
-
-### Docker Compose
-
-```yaml
-# docker-compose.yml
-services:
-  livecal:
-    build: .
-    container_name: livecal
-    restart: unless-stopped
-    ports:
-      - '6699:6699'
-    environment:
-      - PORT=6699
-      - HOST=0.0.0.0
-      - CACHE_DIR=/app/cache
-      - CACHE_CRON=0 * * * *
-      - LOG_LEVEL=info
-    volumes:
-      - livecal-cache:/app/cache
-    healthcheck:
-      test: ['CMD', 'curl', '-f', 'http://localhost:6699/health']
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 10s
-
-volumes:
-  livecal-cache:
-```
+After redeploying, verify the public home page and an existing subscription
+through the tunnel. Publishing an image does not update running containers.

@@ -20,17 +20,7 @@ const server = Bun.serve({
   hostname,
   // Cold calendars queue many upstream requests; Bun's default is 10 seconds
   idleTimeout: 120,
-  fetch: async (req: Request) => {
-    try {
-      return await handleRequest(req)
-    } catch (error) {
-      console.error('Error handling request:', error)
-      if (!(error instanceof Error)) throw error
-      return new Response(`Internal Server Error: ${error.message}`, {
-        status: 500,
-      })
-    }
-  },
+  fetch: handleRequest,
 })
 
 console.log(`Server running at http://${server.hostname}:${server.port}`)

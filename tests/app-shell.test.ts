@@ -139,3 +139,45 @@ describe('static files', () => {
     }
   })
 })
+
+describe('HTTP response policy', () => {
+  test('only loads code from the app and disallows framing', async () => {
+    const response = await get('/')
+    const policy = response.headers.get('Content-Security-Policy')
+    expect(policy).toContain("default-src 'self'")
+    expect(policy).toContain("frame-ancestors 'none'")
+    expect(policy).not.toContain('unsafe-inline')
+    const html = await response.text()
+    expect(html).not.toMatch(/<script>|\son\w+=|\sstyle=/i)
+    expect(html).toContain('src="/static/theme-init.js"')
+    expect(STATIC_PATHS).toContain('/static/theme-init.js')
+    for (const path of ['/static/app.js', '/health', '/missing']) {
+      const { headers } = await get(path)
+      expect(headers.get('X-Content-Type-Options')).toBe('nosniff')
+      expect(headers.get('Referrer-Policy')).toBe('no-referrer')
+    }
+  })
+
+  test('rejects unsupported methods before calling a handler', async () => {
+    const url = 'http://localhost/health'
+    const post = await handleRequest(new Request(url, { method: 'POST' }))
+    expect(post.status).toBe(405)
+    expect(post.headers.get('Allow')).toBe('GET, HEAD')
+    expect((await handleRequest(new Request(url, { method: 'HEAD' }))).ok).toBe(
+      true
+    )
+  })
+
+  test('keeps internal error details out of responses', async () => {
+    addRoute({
+      path: '/test-error',
+      handler: async () => {
+        throw new Error('private upstream details')
+      },
+    })
+    const response = await get('/test-error')
+    expect(response.status).toBe(500)
+    expect(response.headers.get('Cache-Control')).toBe('no-store')
+    expect(await response.text()).toBe('Internal Server Error')
+  })
+})

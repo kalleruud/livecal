@@ -7,7 +7,8 @@ let job: Cron | null = null
 export function start(callback: SchedulerCallback): void {
   const cronExpression = process.env.CACHE_CRON || '0 * * * *'
 
-  job = new Cron(cronExpression, async () => {
+  // Croner 9 accepted numeric steps such as 0/5 in CACHE_CRON.
+  job = new Cron(cronExpression, { sloppyRanges: true }, async () => {
     try {
       await callback()
     } catch (error) {
